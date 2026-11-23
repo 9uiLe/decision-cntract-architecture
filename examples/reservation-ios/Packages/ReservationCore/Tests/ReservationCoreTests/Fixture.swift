@@ -49,6 +49,7 @@ final class ScriptedPort: ReservationPort {
     let createCalls = CallLog<RequestId>()
     let lookUpCalls = CallLog<RequestId>()
     let cancelCalls = CallLog<ReservationId>()
+    let usageCalls = CallLog<ReservationId>()
     private let handlers = LockedValue(Handlers())
 
     func onCreate(_ handler: @escaping CreateHandler) { handlers.withLock { $0.create = handler } }
@@ -72,7 +73,8 @@ final class ScriptedPort: ReservationPort {
     }
 
     func lookUpUsage(_ reservation: ReservationId) async -> UsageObservation {
-        await handlers.withLock { $0.usage }(reservation)
+        usageCalls.record(reservation)
+        return await handlers.withLock { $0.usage }(reservation)
     }
 }
 
@@ -98,9 +100,14 @@ struct Fixture {
     let eligibility: EligibilityCore
     let core: ReservationCore
 
-    init(now: Int64 = start - hour, authority: ((EligibilityCore) -> any EligibilityAuthority)? = nil) {
+    init(
+        now: Int64 = start - hour,
+        decisionClock: (any Clock)? = nil,
+        authority: ((EligibilityCore) -> any EligibilityAuthority)? = nil
+    ) {
         let clock = ManualClock(EpochMillis(now))
-        let eligibility = makeEligibilityCore(port: service, clock: clock, timeout: timeout)
+        let decisionClock = decisionClock ?? clock
+        let eligibility = makeEligibilityCore(port: service, clock: decisionClock, timeout: timeout)
         let counter = LockedValue(0)
         self.clock = clock
         self.eligibility = eligibility
@@ -108,7 +115,7 @@ struct Fixture {
             catalog: catalog,
             port: port,
             eligibility: authority?(eligibility) ?? eligibility,
-            clock: clock,
+            clock: decisionClock,
             newRequestId: { RequestId("req-\(counter.withLock { value -> Int in value += 1; return value })") },
             timeout: timeout
         )
@@ -129,9 +136,9 @@ struct Fixture {
     }
 
     func reserve(_ workshop: Workshop = pottery) async -> ReservedRecord {
-        _ = core.submit(confirmed(workshop))
-        await settled { $0.request == nil && !$0.reservations.isEmpty }
-        guard case .reserved(let record)? = snapshot.reservations.last else { fatalError("成立するはず") }
+        guard case .accepted(let receipt) = core.submit(confirmed(workshop)), case .reserved(let record)? = await receipt.result() else {
+            fatalError("成立するはず")
+        }
         return record
     }
 

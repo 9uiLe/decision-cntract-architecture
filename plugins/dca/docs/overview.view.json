@@ -645,7 +645,7 @@
     },
     {
       "path": "skills/lint/SKILL.md",
-      "sha256": "1adc8d8b6079708a59065dcb6880fc038788dd3bb7e8b8294af6ef61a3da9db9"
+      "sha256": "40a6bef5811cd268fb63a09cfd80e5111cbd7b086d1ea8ac6c19ea90f867be76"
     },
     {
       "path": "skills/lint/agents/openai.yaml",
@@ -681,11 +681,11 @@
     },
     {
       "path": "skills/principles/references/common/information-model.md",
-      "sha256": "b0a917e554cdd6add5c4779c0622ec4a31d9a96b0b50b159cbee6755361cd23a"
+      "sha256": "ba4c0f9f0a628841f26d11689622b2142cd3a4bded9cff4f038a6f3b2fdaf5e7"
     },
     {
       "path": "skills/principles/references/common/migration-workflow.md",
-      "sha256": "3cd144a9caa02987ea714b12b498844b104cb0aca9f61738e809395e89446bfe"
+      "sha256": "c7421aa7b84650aea52a49ae15f1281f4c514a0df5a91220fdabd3437890ccbb"
     },
     {
       "path": "skills/principles/references/common/record-storage.md",
@@ -693,15 +693,15 @@
     },
     {
       "path": "skills/principles/references/common/verification.md",
-      "sha256": "e12efc5e9e7d05906ef8c67b3c49e428eeb02d1c2272bc3da148eb0d38dcfc18"
+      "sha256": "38f99ebbc969788680780a418b5cab76ad541d04440a5dfa0c054909829752d0"
     },
     {
       "path": "skills/principles/references/dca/SOURCES.json",
-      "sha256": "c8285527c0d780f158d31958fec9acefbd6765d00ddee564da826f9c8ccf616a"
+      "sha256": "bcaae031fdb0eb1045b1f73697cb1e067016161bcac23a965aedbbab34d4b152"
     },
     {
       "path": "skills/principles/references/index.md",
-      "sha256": "8764920828a2509e5ecbff214cf825d1be1d26119b9b9ebdf5f33bf708800240"
+      "sha256": "928230b4b990f43205d6f06cb8d1c05b1977ad18cda102a24b3ccfe7dfd60592"
     },
     {
       "path": "skills/refactor/SKILL.md",
@@ -713,7 +713,7 @@
     },
     {
       "path": "skills/scan/SKILL.md",
-      "sha256": "1a4b840b879d8af39e8089e5f21f882a206566b17a3e344bc55e992e3d6ea5db"
+      "sha256": "eefc41ef52a9aa3200cc497f3a623bcd951fab616397a78445da7b9493adee0b"
     },
     {
       "path": "skills/scan/agents/openai.yaml",
@@ -857,7 +857,7 @@
       "summary": "移行で主張する保証を、既存の挙動、型、Lint、実行時の条件、仕様変更への追従に分けて検証するための共通資料。refactor と lint が主に使い、scan は検証不足を判定するときに読む。"
     },
     {
-      "bundled_files": 6,
+      "bundled_files": 7,
       "evidence": [
         {
           "path": "skills/principles/references/index.md",

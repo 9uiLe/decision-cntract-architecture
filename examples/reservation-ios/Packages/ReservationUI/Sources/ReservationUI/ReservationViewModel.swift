@@ -77,11 +77,11 @@ public final class ReservationViewModel: ObservableObject {
         return outcome
     }
 
-    public func submit(_ draft: ConfirmedDraft) -> Acceptance { relay(core.submit(draft)) }
+    public func submit(_ draft: ConfirmedDraft) -> Acceptance { relay(core.submit(draft).acceptance) }
 
-    public func checkStatus(_ ticket: StatusCheckTicket) -> Acceptance { relay(core.checkStatus(ticket)) }
+    public func checkStatus(_ ticket: StatusCheckTicket) -> Acceptance { relay(core.checkStatus(ticket).acceptance) }
 
-    public func retry(_ ticket: RetryTicket) -> Acceptance { relay(core.retry(ticket)) }
+    public func retry(_ ticket: RetryTicket) -> Acceptance { relay(core.retry(ticket).acceptance) }
 
     public func cancel(_ ticket: CancelTicket) -> Acceptance { relay(core.cancel(ticket)) }
 

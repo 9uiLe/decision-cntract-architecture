@@ -3,17 +3,15 @@ package example.eligibility.core
 import example.kernel.Clock
 import example.kernel.EpochMillis
 import example.kernel.ParticipantId
+import example.kernel.observeWithTimeout
+import example.kernel.registerOperation
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
 // 資格の有無・期限・確認の進行は、(参加者, 資格の種別) ごとにここだけが持つ。
@@ -36,17 +34,22 @@ class EligibilityCore internal constructor(
 
     override fun request(participant: ParticipantId, kind: QualificationKind): EligibilityRequestAcceptance {
         val key = EligibilityKey(participant, kind)
-        val operation = synchronized(lock) {
+        val job = synchronized(lock) {
+            if (!scope.isActive) return EligibilityRequestAcceptance.Rejected(EligibilityRequestRejection.ScopeEnded)
             if (entries[key] is Entry.Checking) return EligibilityRequestAcceptance.Rejected(EligibilityRequestRejection.Busy)
             val operation = ++lastOperation
-            entries[key] = Entry.Checking(operation)
-            publish()
-            operation
-        }
-        scope.launch {
-            val observation = observe(QualificationObservation.Unavailable) { port.fetch(participant, kind) }
-            settle(key, operation, observation)
-        }
+            scope.registerOperation(
+                accept = {
+                    entries[key] = Entry.Checking(operation)
+                    publish()
+                },
+                interrupted = { settle(key, operation, QualificationObservation.Unavailable) },
+            ) {
+                val observation = observe(QualificationObservation.Unavailable) { port.fetch(participant, kind) }
+                settle(key, operation, observation)
+            }
+        } ?: return EligibilityRequestAcceptance.Rejected(EligibilityRequestRejection.ScopeEnded)
+        job.start()
         return EligibilityRequestAcceptance.Accepted
     }
 
@@ -126,15 +129,8 @@ class EligibilityCore internal constructor(
         state.value = EligibilitySnapshot(entries.mapValues { it.value.toStatus() })
     }
 
-    // 時間切れ・例外・Port 側のキャンセルは、確認できなかったこととして扱う。外側の scope が止められた場合だけ伝える。
-    private suspend fun <T> observe(unconfirmed: T, call: suspend () -> T): T = try {
-        withTimeoutOrNull(operationTimeout) { call() } ?: unconfirmed
-    } catch (e: CancellationException) {
-        currentCoroutineContext().ensureActive()
-        unconfirmed
-    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-        unconfirmed
-    }
+    private suspend fun <T> observe(unconfirmed: T, call: suspend () -> T): T =
+        observeWithTimeout(operationTimeout, unconfirmed, call)
 
     private sealed interface Entry {
         class Checking(val operation: Long) : Entry

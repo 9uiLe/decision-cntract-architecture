@@ -1,8 +1,8 @@
 --- a/core/reservation-core/src/commonMain/kotlin/example/reservation/core/ReservationCore.kt
 +++ b/core/reservation-core/src/commonMain/kotlin/example/reservation/core/ReservationCore.kt
-@@ -194,6 +194,7 @@
+@@ -224,6 +224,7 @@
          return when (observe(UsageObservation.Failed) { port.usage(reservation) }) {
-             UsageObservation.Active -> AdmissionLookup.Valid(CurrentAdmission(admission, clock.now()))
+             UsageObservation.Active -> recheckedAdmission(admission)
              UsageObservation.Cancelled -> AdmissionLookup.Unavailable(AdmissionUnavailableReason.Cancelled)
 +            UsageObservation.Suspended -> AdmissionLookup.Unavailable(AdmissionUnavailableReason.Suspended)
              UsageObservation.NotFound -> AdmissionLookup.Unavailable(AdmissionUnavailableReason.NotReserved)
@@ -10,7 +10,7 @@
          }
 --- a/core/reservation-core/src/commonMain/kotlin/example/reservation/core/Evidence.kt
 +++ b/core/reservation-core/src/commonMain/kotlin/example/reservation/core/Evidence.kt
-@@ -95,7 +95,7 @@
+@@ -118,7 +118,7 @@
  )
 
  @DecisionResult

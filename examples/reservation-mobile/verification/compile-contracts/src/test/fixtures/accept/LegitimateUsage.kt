@@ -5,6 +5,7 @@ import example.checkin.core.CheckInCore
 import example.checkin.core.ParticipantCheckIn
 import example.eligibility.core.EligibilityOutcome
 import example.reservation.core.Acceptance
+import example.reservation.core.ActiveRequest
 import example.reservation.core.AdmissionLookup
 import example.reservation.core.AdmissionUnavailableReason
 import example.reservation.core.ConfirmOutcome
@@ -38,4 +39,11 @@ fun describe(reason: AdmissionUnavailableReason): String = when (reason) {
     AdmissionUnavailableReason.NotIncluded -> "not included"
     AdmissionUnavailableReason.NotReserved -> "not reserved"
     AdmissionUnavailableReason.Cancelled -> "cancelled"
+}
+
+fun actOnReservation(core: ReservationCore, request: ActiveRequest): Acceptance? = when (request) {
+    is ActiveRequest.Unknown -> core.checkStatus(request.check)
+    is ActiveRequest.NotCreated -> core.retry(request.retry)
+    is ActiveRequest.Creating, is ActiveRequest.CheckingStatus, is ActiveRequest.Cancelling, is ActiveRequest.SoldOut,
+    is ActiveRequest.RegistrationClosed, is ActiveRequest.EligibilityLost -> null
 }

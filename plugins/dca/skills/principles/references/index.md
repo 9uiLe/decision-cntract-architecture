@@ -19,12 +19,13 @@ dca に同梱する DCA の思想と、各 Skill が共通で読む資料の所�
 
 | トピック | 同梱するファイル | 出典 | 複写元 |
 | --- | --- | --- | --- |
-| 判断契約、前提と有効期限、Handler、操作を持つ画面入力の更新 | dca/architecture.md | S01 | docs/architecture.md |
+| 判断契約、前提と有効期限、Handler、非同期操作、画面入力の更新 | dca/architecture.md | S01 | docs/architecture.md |
 | 保証ごとの検証、仕様変更を使った評価 | dca/verification.md | S02 | docs/verification.md |
 | 運用ルールと detekt の検査仕様 | dca/detekt-rules.md | S03 | docs/detekt-rules.md |
 | 契約の制約を弱めた比較 | dca/experiments/contract-comparisons.md | S04 | docs/experiments/contract-comparisons.md |
 | 業務仕様の変更で正当な依存が変わる例 | dca/experiments/i-check-in-qualification.md | S05 | docs/experiments/i-check-in-qualification.md |
 | 値が表す事実、対象、観測の時点、鮮度の限界 | dca/mobile-app/contract-evidence.md | S06 | docs/mobile-app/contract-evidence.md |
+| モバイル版の操作ごとの受理、完了、競合、外部保証 | dca/mobile-app/operation-execution.md | S07 | docs/mobile-app/operation-execution.md |
 
 複写したファイルと複写元の内容 hash の対応は、[dca/SOURCES.json](dca/SOURCES.json) に記録する。元の文書を変えたときは、複写と対応表を同じ変更で更新する。
 
@@ -39,6 +40,7 @@ dca に同梱する DCA の思想と、各 Skill が共通で読む資料の所�
 | 必須 | 仕様変更のときに再判断する利用側を定める |
 | 必須 | 型検査が働くと説明するときは、通常の利用側と同じコンパイル境界で、正例と負例を確かめる |
 | 必須 | 対象や時刻が一致するか、外部操作が重複しないかは、状態と操作を所有する Core が実行時に判断する |
+| 非同期操作の制約 | 受理、完了、外部操作の成否を区別する。競合範囲、結果を反映する条件、外部サービスが担う保証を定める |
 | 更新境界の制約 | 操作を持つ入力の更新を省く場合に、表示と操作の差を保つ。古いイベントは保持していた券を Core へ渡す |
 | 任意 | 実際に判断を委ねるときに Handler を使う |
 | 任意 | 独立した判断だけを小さな純粋関数に分ける |

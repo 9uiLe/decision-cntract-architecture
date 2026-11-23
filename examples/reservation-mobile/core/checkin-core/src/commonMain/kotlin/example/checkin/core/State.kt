@@ -6,6 +6,7 @@ import example.kernel.ParticipantId
 import example.reservation.core.AdmissionUnavailableReason
 import example.reservation.core.ReservationAdmission
 import example.reservation.core.ReservationId
+import kotlin.jvm.JvmSynthetic
 
 data class CheckInKey(val reservation: ReservationId, val participant: ParticipantId)
 
@@ -16,9 +17,14 @@ class CheckInStatusTicket internal constructor(
 )
 
 @IssuedEvidence
-class CheckInRetryTicket internal constructor(
+class CheckInRetryTicket private constructor(
     internal val admission: ReservationAdmission,
-)
+) {
+    companion object {
+        @JvmSynthetic
+        internal fun issue(admission: ReservationAdmission): CheckInRetryTicket = CheckInRetryTicket(admission)
+    }
+}
 
 // 受付できない理由。受付結果不明や未成立の確定とは別の状態として扱う。
 @DecisionResult
@@ -46,7 +52,7 @@ sealed interface ParticipantCheckIn {
 data class CheckInSnapshot(val entries: Map<CheckInKey, ParticipantCheckIn>)
 
 @DecisionResult
-enum class CheckInRejection { Busy, AlreadyCheckedIn, Unresolved, Stale, NotYetOpen, Closed }
+enum class CheckInRejection { Busy, AlreadyCheckedIn, Unresolved, Stale, NotYetOpen, Closed, ScopeEnded }
 
 @DecisionResult
 sealed interface CheckInAcceptance {

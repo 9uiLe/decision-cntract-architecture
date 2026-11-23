@@ -5,17 +5,17 @@
     {
       "copy": "architecture.md",
       "source": "docs/architecture.md",
-      "sha256": "118af3e282ea04dece519ec71bf9a9cc8a52ea597e3070489eb976f2ed347b66"
+      "sha256": "66b7c40d0265b6d3b3032c7b06a901db70d005ee5c844cd7f030af621731e6f7"
     },
     {
       "copy": "verification.md",
       "source": "docs/verification.md",
-      "sha256": "c6ad934a8b501b882d7898f7ad335a7fe62c96827f325659847ca407d0f71426"
+      "sha256": "47e431658065de7c6269b1f2e6a606393dcf9ada985d3c8aa62f4dda509589e5"
     },
     {
       "copy": "detekt-rules.md",
       "source": "docs/detekt-rules.md",
-      "sha256": "79359cd2fe33540821959099248594fcfd4c56255f6936d363019a236815aac8"
+      "sha256": "60f6e0efd499d7a2c6ea82213d08ddb406e5155de72a2138816ac80a1a440241"
     },
     {
       "copy": "experiments/contract-comparisons.md",
@@ -30,7 +30,12 @@
     {
       "copy": "mobile-app/contract-evidence.md",
       "source": "docs/mobile-app/contract-evidence.md",
-      "sha256": "dfc8aaa3b5205ff05e670d4b3cdc8f09b27b2f25bcb826866e4f99930ded0852"
+      "sha256": "91415ee02d3b12da480ff5ea288da602b263a3f5db1d1a5c3e4bfac4795b5e43"
+    },
+    {
+      "copy": "mobile-app/operation-execution.md",
+      "source": "docs/mobile-app/operation-execution.md",
+      "sha256": "29243bc119beb92720ad0b23b8c8a3768b4ac0c67315f638788610ed36004457"
     }
   ]
 }

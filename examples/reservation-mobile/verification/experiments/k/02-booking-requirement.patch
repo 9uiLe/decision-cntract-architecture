@@ -1,17 +1,17 @@
 --- a/core/reservation-core/src/commonMain/kotlin/example/reservation/core/ReservationCore.kt
 +++ b/core/reservation-core/src/commonMain/kotlin/example/reservation/core/ReservationCore.kt
-@@ -86,10 +86,7 @@
-     fun requestEligibility(): Acceptance = synchronized(lock) {
-         val draft = state.value.draft
-         val workshop = draft.workshop ?: return@synchronized Acceptance.Rejected(Rejection.UnknownWorkshop)
--        val kind = when (val requirement = workshop.requirement) {
--            NewBookingRequirement.NotRequired -> return@synchronized Acceptance.Rejected(Rejection.QualificationNotRequired)
--            is NewBookingRequirement.Required -> requirement.kind
--        }
-+        val kind = workshop.requirement.kind
-         if (draft.participants.isEmpty()) return@synchronized Acceptance.Rejected(Rejection.NoParticipants)
-         draft.participants
-             .filterNot { readinessOf(eligibility.status(it, kind), it, kind) is Readiness.Ready }
+@@ -91,10 +91,7 @@
+             if (!scope.isActive) return Acceptance.Rejected(Rejection.ScopeEnded)
+             val draft = state.value.draft
+             val workshop = draft.workshop ?: return Acceptance.Rejected(Rejection.UnknownWorkshop)
+-            val kind = when (val requirement = workshop.requirement) {
+-                NewBookingRequirement.NotRequired -> return Acceptance.Rejected(Rejection.QualificationNotRequired)
+-                is NewBookingRequirement.Required -> requirement.kind
+-            }
++            val kind = workshop.requirement.kind
+             if (draft.participants.isEmpty()) return Acceptance.Rejected(Rejection.NoParticipants)
+             draft.participants.filterNot { readinessOf(eligibility.status(it, kind), it, kind) is Readiness.Ready } to kind
+         }
 @@ -111,10 +108,7 @@
      fun confirmQualified(): ConfirmOutcome = synchronized(lock) {
          val current = state.value
@@ -24,7 +24,7 @@
          val participants = current.draft.participants
          if (participants.isEmpty()) return@synchronized ConfirmOutcome.EmptyParticipants
          val readiness = participants.map { it to readinessOf(eligibility.status(it, kind), it, kind) }
-@@ -261,7 +255,7 @@
+@@ -317,7 +311,7 @@
 
      // 再確認で返った証明書が、下書きの参加者と必要資格に過不足なく対応することを確かめる。
      private fun List<EligibilityCertificate>.coverExactly(draft: ConfirmedDraft): Boolean {
@@ -56,7 +56,7 @@
      val id: SessionId,
 --- a/core/reservation-core/src/commonMain/kotlin/example/reservation/core/Evidence.kt
 +++ b/core/reservation-core/src/commonMain/kotlin/example/reservation/core/Evidence.kt
-@@ -17,18 +17,7 @@
+@@ -18,24 +18,7 @@
      abstract val participants: List<ParticipantId>
      abstract val booking: Booking
 
@@ -64,28 +64,34 @@
      internal abstract val certificates: List<EligibilityCertificate>
 -
 -    @IssuedEvidence
--    class Open internal constructor(
+-    class Open private constructor(
 -        override val workshop: Workshop,
 -        participants: List<ParticipantId>,
 -    ) : ConfirmedDraft() {
 -        override val participants: List<ParticipantId> = participants.frozen()
 -        override val booking: Booking get() = Booking(workshop, participants, BookedBasis.WithoutQualification)
 -        internal override val certificates: List<EligibilityCertificate> get() = emptyList()
+-
+-        companion object {
+-            @JvmSynthetic
+-            internal fun issue(workshop: Workshop, participants: List<ParticipantId>): Open =
+-                Open(workshop, participants)
+-        }
 -    }
 
      @IssuedEvidence
-     class Qualified internal constructor(
+     class Qualified private constructor(
 --- a/core/reservation-core/src/commonMain/kotlin/example/reservation/core/State.kt
 +++ b/core/reservation-core/src/commonMain/kotlin/example/reservation/core/State.kt
-@@ -147,7 +147,6 @@
-     Busy,
+@@ -148,7 +148,6 @@
+     ScopeEnded,
      RegistrationClosed,
      CancellationClosed,
 -    QualificationNotRequired,
      NoParticipants,
  }
 
-@@ -162,8 +161,6 @@
+@@ -163,8 +162,6 @@
      class Confirmed(val draft: ConfirmedDraft) : ConfirmOutcome
      data object NoWorkshop : ConfirmOutcome
      data object EmptyParticipants : ConfirmOutcome

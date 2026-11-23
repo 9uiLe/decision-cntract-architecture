@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -27,11 +28,11 @@ private class Service : EligibilityPort {
     val observations = mutableMapOf<ParticipantId, QualificationObservation>()
     var fetches = 0
     var gate: CompletableDeferred<Unit>? = null
-    var onFetch: (ParticipantId) -> Unit = {}
+    var onFetch: suspend (ParticipantId, Int) -> QualificationObservation? = { _, _ -> null }
 
     override suspend fun fetch(participant: ParticipantId, kind: QualificationKind): QualificationObservation {
         fetches++
-        onFetch(participant)
+        onFetch(participant, fetches)?.let { return it }
         gate?.await()
         return observations[participant] ?: QualificationObservation.NotHeld
     }
@@ -40,10 +41,11 @@ private class Service : EligibilityPort {
 @OptIn(ExperimentalCoroutinesApi::class)
 private class Fixture(scope: TestScope, var now: Long = 1_000) {
     val service = Service()
+    val lifetime = SupervisorJob()
     val core = createEligibilityCore(
         service,
         Clock { EpochMillis(now) },
-        CoroutineScope(SupervisorJob() + StandardTestDispatcher(scope.testScheduler)),
+        CoroutineScope(lifetime + StandardTestDispatcher(scope.testScheduler)),
         30.seconds,
     )
 
@@ -52,6 +54,22 @@ private class Fixture(scope: TestScope, var now: Long = 1_000) {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EligibilityCoreTest {
+    @Test
+    fun `Scope終了は待機中と実行中の資格確認を結果不明にし、以降の受付を拒否する`() = runTest {
+        val f = Fixture(this)
+        f.service.gate = CompletableDeferred()
+        assertEquals(EligibilityRequestAcceptance.Accepted, f.core.request(alice, kind))
+        runCurrent()
+        assertEquals(EligibilityRequestAcceptance.Accepted, f.core.request(bob, kind))
+        f.lifetime.cancel()
+        runCurrent()
+
+        assertEquals(EligibilityOutcome.Unknown, f.outcome(alice))
+        assertEquals(EligibilityOutcome.Unknown, f.outcome(bob))
+        assertEquals(1, f.service.fetches)
+        assertEquals(EligibilityRequestAcceptance.Rejected(EligibilityRequestRejection.ScopeEnded), f.core.request(alice, kind))
+    }
+
     @Test
     fun `期限の直前は有効で、期限ちょうどから無効`() = runTest {
         val f = Fixture(this, now = 999)
@@ -115,7 +133,10 @@ class EligibilityCoreTest {
         f.core.request(bob, kind)
         runCurrent()
         val certificates = listOf(alice, bob).map { assertIs<EligibilityOutcome.Eligible>(f.outcome(it)).certificate }
-        f.service.onFetch = { if (it == bob) f.now = 1_000 }
+        f.service.onFetch = { participant, _ ->
+            if (participant == bob) f.now = 1_000
+            null
+        }
         assertEquals(ReverificationFailure.Expired, assertIs<Reverification.Failed>(f.core.verify(certificates)).reason)
     }
 
@@ -150,5 +171,43 @@ class EligibilityCoreTest {
         assertTrue(attempt.isFailure)
         assertEquals(2, verified.certificates.size)
         assertNull(f.core.snapshot as? MutableStateFlow<*>)
+    }
+
+    @Test
+    fun `同じ対象の再確認が逆順に完了しても各照会で証明し、先に更新された公開状態を保つ`() = runTest {
+        val f = Fixture(this)
+        f.service.observations[alice] = QualificationObservation.Held(EpochMillis(9_000))
+        assertEquals(EligibilityRequestAcceptance.Accepted, f.core.request(alice, kind))
+        runCurrent()
+        val issued = assertIs<EligibilityOutcome.Eligible>(f.outcome(alice)).certificate
+
+        val firstStarted = CompletableDeferred<Unit>()
+        val firstResponse = CompletableDeferred<QualificationObservation>()
+        f.service.onFetch = { _, fetch ->
+            if (fetch == 2) {
+                firstStarted.complete(Unit)
+                firstResponse.await()
+            } else {
+                QualificationObservation.Held(EpochMillis(4_000))
+            }
+        }
+        val first = async { f.core.verify(listOf(issued)) }
+        firstStarted.await()
+
+        f.now = 2_000
+        val second = f.core.verify(listOf(issued))
+        f.now = 3_000
+        firstResponse.complete(QualificationObservation.Held(EpochMillis(6_000)))
+        val earlier = assertIs<Reverification.Verified>(first.await()).certificates.single()
+        val later = assertIs<Reverification.Verified>(second).certificates.single()
+        assertEquals(EpochMillis(3_000), earlier.checkedAt)
+        assertEquals(EpochMillis(6_000), earlier.expiresAt)
+        assertEquals(EpochMillis(2_000), later.checkedAt)
+        assertEquals(EpochMillis(4_000), later.expiresAt)
+        assertEquals(EpochMillis(2_000), assertIs<EligibilityOutcome.Eligible>(f.outcome(alice)).certificate.checkedAt)
+        val published = assertIs<EligibilityStatus.Settled>(f.core.snapshot.value.statuses[EligibilityKey(alice, kind)])
+        assertEquals(EpochMillis(2_000), assertIs<EligibilityOutcome.Eligible>(published.outcome).certificate.checkedAt)
+        f.now = 4_000
+        assertEquals(EligibilityOutcome.Expired, f.outcome(alice))
     }
 }

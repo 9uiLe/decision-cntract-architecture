@@ -74,7 +74,7 @@ struct QualifiedReservationTests {
             Issue.record("全員の資格が有効なら確認済みになるはず")
             return
         }
-        #expect(f.core.submit(draft) == .accepted)
+        #expect(f.core.submit(draft).acceptance == .accepted)
         await f.settled { $0.reservations.count == 1 }
         #expect(f.port.createCalls.count == 1)
         guard case .reserved(let record)? = f.snapshot.reservations.first else { Issue.record("成立するはず"); return }
@@ -131,7 +131,7 @@ struct QualifiedReservationTests {
         for who in [alice, bob] { f.service.set(who, .held(expiresAt: farFuture)) }
         guard let draft = confirmedDraft(await f.qualifiedDraft(who: [alice])) else { Issue.record("確認済みのはず"); return }
         _ = f.core.toggleParticipant(bob)
-        #expect(rejection(f.core.submit(draft)) == .stale)
+        #expect(rejection(f.core.submit(draft).acceptance) == .stale)
         #expect(f.port.createCalls.count == 0)
     }
 
@@ -187,7 +187,7 @@ struct QualifiedReservationTests {
         await f.settled { if case .notCreated? = $0.request { return true } else { return false } }
         guard case .notCreated(let retry, nil)? = f.snapshot.request else { Issue.record("未成立のはず"); return }
         f.service.set(alice, .notHeld)
-        #expect(f.core.retry(retry) == .accepted)
+        #expect(f.core.retry(retry).acceptance == .accepted)
         await f.settled { snapshot in
             guard case .notCreated(_, .eligibilityLost?)? = snapshot.request else { return false }
             return true

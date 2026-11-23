@@ -39,8 +39,10 @@ struct CompositionTests {
             Issue.record("確認済みになるはず")
             return
         }
-        _ = container.core.submit(draft)
-        _ = await firstValue(of: container.core.snapshots()) { $0.request == nil && !$0.reservations.isEmpty }
+        guard case .accepted(let receipt) = container.core.submit(draft), case .reserved? = await receipt.result() else {
+            Issue.record("成立するはず")
+            return
+        }
         let observed = container.simulatorControls.observations
         #expect(observed.createRequests == 1)
         #expect(observed.activeReservations == 1)

@@ -1,6 +1,6 @@
 --- a/adapter-simulator/src/commonMain/kotlin/example/adapter/simulator/QualificationWire.kt
 +++ b/adapter-simulator/src/commonMain/kotlin/example/adapter/simulator/QualificationWire.kt
-@@ -10,6 +10,7 @@ internal data class QualificationWire(val held: Boolean, val code: String?, val
+@@ -10,6 +10,7 @@
 
  internal object ServiceCodes {
      private val codes = mapOf(
@@ -10,7 +10,7 @@
      )
 --- a/shared/src/commonMain/kotlin/example/app/composition/DemoCatalog.kt
 +++ b/shared/src/commonMain/kotlin/example/app/composition/DemoCatalog.kt
-@@ -20,18 +20,19 @@ val DemoStart: EpochMillis = EpochMillis(LocalDate(2026, 12, 1).atStartOfDayIn(T
+@@ -20,18 +20,19 @@
  val PotteryAdvancedCourse = QualificationKind("pottery-advanced", "上級ろくろ修了")
  val RoastingAdvancedCourse = QualificationKind("roasting-advanced", "上級焙煎修了")
 
@@ -36,7 +36,7 @@
  )
 
  val Akari = ParticipantId("akari")
-@@ -45,6 +46,7 @@ val DemoCapacities: Map<SessionId, Int> = mapOf(
+@@ -45,6 +46,7 @@
 
  // 資格の保有は初期状態。あかりは両方、こうたは上級ろくろだけ、みなみはどちらも持たない。
  val DemoHoldings: List<QualificationHolding> = listOf(
@@ -46,7 +46,7 @@
      QualificationHolding(Kota, PotteryAdvancedCourse, EpochMillis(DemoStart.value + 30 * 24 * HOUR)),
 --- a/shared/src/commonMain/kotlin/example/app/debug/DebugControlScreen.kt
 +++ b/shared/src/commonMain/kotlin/example/app/debug/DebugControlScreen.kt
-@@ -35,7 +35,6 @@ import example.adapter.simulator.UsageBehavior
+@@ -35,7 +35,6 @@
  import example.app.composition.ControllableClock
  import example.kernel.EpochMillis
  import example.reservation.core.Catalog
@@ -54,7 +54,7 @@
  import example.reservation.ui.exposeTestTags
  import example.reservation.ui.formatPrecise
 
-@@ -117,7 +116,7 @@ fun DebugControlScreen(controls: SimulatorControls, clock: ControllableClock, ca
+@@ -117,7 +116,7 @@
                      }
                  }
                  Section("資格の保有状況") {
@@ -65,15 +65,15 @@
                              HorizontalDivider()
 --- a/ui/src/commonMain/kotlin/example/reservation/ui/Messages.kt
 +++ b/ui/src/commonMain/kotlin/example/reservation/ui/Messages.kt
-@@ -17,7 +17,6 @@ fun rejectionMessage(rejection: Rejection): String = when (rejection) {
-     Rejection.Busy -> "処理中、または結果を確認できていない予約操作があります。先にその状況を確認してください。"
+@@ -18,7 +18,6 @@
+     Rejection.ScopeEnded -> "予約の操作を終了したため、受け付けられませんでした。"
      Rejection.RegistrationClosed -> "この開催回は受付を終了しています。別の開催回を選んでください。"
      Rejection.CancellationClosed -> "取消期限（開始の24時間前）に達しているため取り消せません。予約は維持されています。"
 -    Rejection.QualificationNotRequired -> "この開催回では資格の確認は必要ありません。"
      Rejection.NoParticipants -> "参加者を選んでください。"
  }
 
-@@ -25,8 +24,6 @@ fun confirmFailureMessage(outcome: ConfirmOutcome): String? = when (outcome) {
+@@ -26,8 +25,6 @@
      is ConfirmOutcome.Confirmed -> null
      ConfirmOutcome.NoWorkshop -> "開催回を選択してください。"
      ConfirmOutcome.EmptyParticipants -> "参加者を選んでください。"
@@ -84,7 +84,7 @@
 
 --- a/ui/src/commonMain/kotlin/example/reservation/ui/Projection.kt
 +++ b/ui/src/commonMain/kotlin/example/reservation/ui/Projection.kt
-@@ -29,7 +29,7 @@ fun project(
+@@ -29,7 +29,7 @@
          reservations = snapshot.reservations.map { projectReservation(it, snapshot.request, names, checkIn) },
      )
      val draft = snapshot.draft
@@ -93,7 +93,7 @@
      val rows = catalog.participants.map { participant ->
          val badge = kind?.let { projectBadge(eligibility.statuses[EligibilityKey(participant.id, it)] ?: EligibilityStatus.NotChecked) }
          ParticipantRow(participant.id, participant.name, participant.id in draft.participants, badge)
-@@ -54,10 +54,7 @@ fun projectStage(confirmation: Confirmation): DetailsStage = when (confirmation)
+@@ -54,10 +54,7 @@
      is Confirmation.Confirmed -> DetailsStage.Confirmed(confirmation.draft)
  }
 
@@ -107,7 +107,7 @@
      EligibilityStatus.NotChecked -> QualificationBadge.NotChecked
 --- a/ui/src/commonMain/kotlin/example/reservation/ui/ReservationViewModel.kt
 +++ b/ui/src/commonMain/kotlin/example/reservation/ui/ReservationViewModel.kt
-@@ -14,7 +14,6 @@ import example.reservation.core.CancelTicket
+@@ -14,7 +14,6 @@
  import example.reservation.core.Catalog
  import example.reservation.core.ConfirmOutcome
  import example.reservation.core.ConfirmedDraft
@@ -115,7 +115,7 @@
  import example.reservation.core.ReservationAdmission
  import example.reservation.core.ReservationCore
  import example.reservation.core.RetryTicket
-@@ -51,14 +50,8 @@ class ReservationViewModel(
+@@ -51,14 +50,8 @@
 
      fun requestEligibility(): Acceptance = relay(core.requestEligibility())
 
@@ -133,7 +133,7 @@
      }
 --- a/ui/src/commonMain/kotlin/example/reservation/ui/ScreenState.kt
 +++ b/ui/src/commonMain/kotlin/example/reservation/ui/ScreenState.kt
-@@ -19,7 +19,6 @@ import example.reservation.core.StatusCheckTicket
+@@ -19,7 +19,6 @@
 
  @DecisionResult
  sealed interface RequirementView {
@@ -143,7 +143,7 @@
 
 --- a/ui/src/commonMain/kotlin/example/reservation/ui/SessionDetailsScreen.kt
 +++ b/ui/src/commonMain/kotlin/example/reservation/ui/SessionDetailsScreen.kt
-@@ -105,7 +105,6 @@ fun SessionDetailsScreen(
+@@ -105,7 +105,6 @@
  @Composable
  private fun RequirementText(requirement: RequirementView) {
      val text = when (requirement) {

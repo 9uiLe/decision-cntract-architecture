@@ -129,7 +129,7 @@
 <text x="992" y="1426" font-size="14" fill="#142638">dca に同梱する DCA の思想と、各 Skill が共通で読む資料の所在</text>
 <text x="992" y="1449" font-size="14" fill="#142638">を示す。作業に必要な行だけを読む。全資料を通して読まない。</text>
 <text x="992" y="1476" font-size="14" fill="#4a6075">参照元: interview・lint・map・principles・refactor・scan</text>
-<text x="992" y="1501" font-size="14" fill="#4a6075">同梱思想 6 ファイル（出典 S01 から S06）</text>
+<text x="992" y="1501" font-size="14" fill="#4a6075">同梱思想 7 ファイル（出典は索引を参照）</text>
 <rect x="40" y="1595" width="1400" height="210" rx="14" fill="#fdfdfb" stroke="#9a8f6a" stroke-width="2"/>
 <text x="64" y="1627" font-size="22" fill="#142638">成果物（点線の枠は導入先の記録、実線の枠は Plugin の保守成果物）</text>
 <rect x="64" y="1643" width="440" height="138" rx="10" fill="#ffffff" stroke="#5f9c82" stroke-width="2" stroke-dasharray="8 5" data-node="artifact:external-record"/>

@@ -140,8 +140,8 @@ public final class ReservationCore: AdmissionSource {
         }
     }
 
-    public func submit(_ confirmed: ConfirmedDraft) -> Acceptance {
-        transact { [self] state in
+    public func submit(_ confirmed: ConfirmedDraft) -> ReservationOperation<ReservationCreation> {
+        let decision = store.mutate { [self] state -> CoreStep<CreateJob> in
             guard case .confirmed(let current) = state.draft.confirmation, current === confirmed else {
                 return .rejected(state.rejection(forUnmatched: ObjectIdentifier(confirmed)))
             }
@@ -156,23 +156,25 @@ public final class ReservationCore: AdmissionSource {
             )
             state.draft = Draft(workshop: state.draft.workshop, participants: state.draft.participants, confirmation: .unconfirmed)
             state.request = .creating(job)
-            return .create(job)
+            return .accepted(job)
         }
+        return start(decision) { [self] in await executeCreate($0) }
     }
 
-    public func checkStatus(_ ticket: StatusCheckTicket) -> Acceptance {
-        transact { state in
+    public func checkStatus(_ ticket: StatusCheckTicket) -> ReservationOperation<ReservationLookup> {
+        let decision = store.mutate { state -> CoreStep<OperationId> in
             guard case .unknown(let held)? = state.request, held === ticket else {
                 return .rejected(state.rejection(forUnmatched: ObjectIdentifier(ticket)))
             }
             let operation = state.nextOperation()
             state.request = .checkingStatus(operation: operation, ticket: ticket)
-            return .lookUp(operation: operation, ticket: ticket)
+            return .accepted(operation)
         }
+        return start(decision) { [self] in await executeLookUp(operation: $0, ticket: ticket) }
     }
 
-    public func retry(_ ticket: RetryTicket) -> Acceptance {
-        transact { [self] state in
+    public func retry(_ ticket: RetryTicket) -> ReservationOperation<ReservationCreation> {
+        let decision = store.mutate { [self] state -> CoreStep<CreateJob> in
             guard case .notCreated(let resting)? = state.request, resting.retry === ticket else {
                 return .rejected(state.rejection(forUnmatched: ObjectIdentifier(ticket)))
             }
@@ -182,12 +184,13 @@ public final class ReservationCore: AdmissionSource {
                 trigger: ObjectIdentifier(ticket), resting: resting
             )
             state.request = .creating(job)
-            return .create(job)
+            return .accepted(job)
         }
+        return start(decision) { [self] in await executeCreate($0) }
     }
 
     public func cancel(_ ticket: CancelTicket) -> Acceptance {
-        transact { [self] state in
+        let decision = store.mutate { [self] state -> CoreStep<CancelJob> in
             let record = state.reservations.lazy.compactMap { record -> ReservedRecord? in
                 guard case .reserved(let reserved) = record, reserved.cancel === ticket else { return nil }
                 return reserved
@@ -199,7 +202,13 @@ public final class ReservationCore: AdmissionSource {
                 operation: state.nextOperation(), record: record, trigger: ObjectIdentifier(ticket), resting: state.request
             )
             state.request = .cancelling(job)
-            return .cancel(job)
+            return .accepted(job)
+        }
+        switch decision {
+        case .rejected(let reason): return .rejected(reason)
+        case .accepted(let job):
+            launchCancel(job)
+            return .accepted
         }
     }
 
@@ -223,11 +232,10 @@ public final class ReservationCore: AdmissionSource {
         }
     }
 
-    // サービスの応答を待つ間に、同じ予約が取消済みや取消の結果待ちになることがある。応答が有効でも、発行する直前の
-    // Core の状態と照合する。取消の結果待ちは、サービス側で取消済みかもしれないため確認不能にする。
     private func recheckedAdmission(_ admission: ReservationAdmission) -> AdmissionLookup {
         let reservation = admission.reservation
-        let present = store.read { state -> AdmissionLookup? in
+        let observedAt = clock.now()
+        return store.read { state in
             guard let record = state.reservations.first(where: { $0.reservation == reservation }) else {
                 return .unavailable(.notReserved)
             }
@@ -236,41 +244,40 @@ public final class ReservationCore: AdmissionSource {
                 return .unavailable(.cancelled)
             case .reserved:
                 if case .cancelling(let job)? = state.request, job.record.reservation == reservation { return .unconfirmed }
-                return nil
+                return .valid(CurrentAdmission(record: admission, observedAt: observedAt))
             }
         }
-        return present ?? .valid(CurrentAdmission(record: admission, observedAt: clock.now()))
     }
 
-    private func transact(_ decide: @Sendable (inout CoreState) -> CoreStep) -> Acceptance {
-        switch store.mutate(decide) {
-        case .rejected(let reason):
-            return .rejected(reason)
-        case .create(let job):
-            launchCreate(job)
-        case .lookUp(let operation, let ticket):
-            launchLookUp(operation: operation, ticket: ticket)
-        case .cancel(let job):
-            launchCancel(job)
+    private func start<Job: Sendable, Result: Sendable>(
+        _ decision: CoreStep<Job>,
+        perform: @escaping @Sendable (Job) async -> Result?
+    ) -> ReservationOperation<Result> {
+        switch decision {
+        case .rejected(let reason): return .rejected(reason)
+        case .accepted(let job):
+            let receipt = OperationReceipt<Result>()
+            Task { receipt.complete(await perform(job)) }
+            return .accepted(receipt)
         }
-        return .accepted
     }
 
     // 送信と再試行は同じ判断を通る。資格の再確認から戻った後で、受付終了を判定し直す。
-    private func launchCreate(_ job: CreateJob) {
-        Task {
-            switch await permitCreate(job.draft) {
-            case .denied(let denial):
-                settle(job.operation) { $0.request = job.deniedBy(denial) }
-            case .granted:
-                let port = port
-                let observation = await timeout.observe(unconfirmed: .noResponse) {
-                    await port.createReservation(
-                        request: job.request, session: job.draft.workshop.id, participants: job.draft.participants
-                    )
-                }
-                settle(job.operation) { $0.apply(observation, to: job) }
+    private func executeCreate(_ job: CreateJob) async -> ReservationCreation? {
+        switch await permitCreate(job.draft) {
+        case .denied(let denial):
+            return settle(job.operation) {
+                $0.request = job.deniedBy(denial)
+                return .denied(denial)
             }
+        case .granted:
+            let port = port
+            let observation = await timeout.observe(unconfirmed: .noResponse) {
+                await port.createReservation(
+                    request: job.request, session: job.draft.workshop.id, participants: job.draft.participants
+                )
+            }
+            return settle(job.operation) { $0.apply(observation, to: job) }
         }
     }
 
@@ -294,14 +301,12 @@ public final class ReservationCore: AdmissionSource {
         return closedAtCheck || isRegistrationClosed(draft.workshop) ? .denied(.registrationClosed) : .granted
     }
 
-    private func launchLookUp(operation: OperationId, ticket: StatusCheckTicket) {
-        Task {
-            let port = port
-            let observation = await timeout.observe(unconfirmed: .failed) {
-                await port.lookUpReservation(request: ticket.request)
-            }
-            settle(operation) { $0.apply(observation, to: ticket) }
+    private func executeLookUp(operation: OperationId, ticket: StatusCheckTicket) async -> ReservationLookup? {
+        let port = port
+        let observation = await timeout.observe(unconfirmed: .failed) {
+            await port.lookUpReservation(request: ticket.request)
         }
+        return settle(operation) { $0.apply(observation, to: ticket) }
     }
 
     private func launchCancel(_ job: CancelJob) {
@@ -314,10 +319,14 @@ public final class ReservationCore: AdmissionSource {
         }
     }
 
-    private func settle(_ operation: OperationId, _ transform: @Sendable (inout CoreState) -> Void) {
+    @discardableResult
+    private func settle<Result: Sendable>(
+        _ operation: OperationId,
+        _ transform: @Sendable (inout CoreState) -> Result
+    ) -> Result? {
         store.mutate { state in
-            guard state.request?.operation == operation else { return }
-            transform(&state)
+            guard state.request?.operation == operation else { return nil }
+            return transform(&state)
         }
     }
 

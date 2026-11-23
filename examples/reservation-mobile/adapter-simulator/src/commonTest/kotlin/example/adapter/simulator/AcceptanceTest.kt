@@ -15,6 +15,7 @@ import example.kernel.Clock
 import example.kernel.EpochMillis
 import example.kernel.ParticipantId
 import example.kernel.SessionId
+import example.reservation.core.ActiveRequest
 import example.reservation.core.AdmissionLookup
 import example.reservation.core.AdmissionUnavailableReason
 import example.reservation.core.Catalog
@@ -38,6 +39,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -116,6 +118,39 @@ private class Harness(private val scope: TestScope, var now: Long = START - 72 *
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AcceptanceTest {
+    @Test
+    fun `Adapter の保留は期限と作成応答のうち先に到着した結果で決着する`() = runTest {
+        for (deadlineFirst in listOf(true, false)) {
+            val h = Harness(this)
+            h.sim.controls.enqueueCreate(CreateBehavior.HoldResponse)
+            h.reservation.selectWorkshop(open.id)
+            h.reservation.toggleParticipant(akari)
+            val confirmed = assertIs<ConfirmOutcome.Confirmed>(h.reservation.confirmWithoutQualification())
+            h.reservation.submit(confirmed.draft)
+            runCurrent()
+            assertEquals(1, h.observations.heldCalls)
+            if (deadlineFirst) {
+                advanceTimeBy(30_001)
+                val unknown = assertIs<ActiveRequest.Unknown>(h.reservation.snapshot.value.request)
+                assertEquals(0, h.observations.heldCalls)
+                h.sim.controls.releaseHeld()
+                runCurrent()
+                assertEquals(unknown, h.reservation.snapshot.value.request)
+                h.reservation.checkStatus(unknown.check)
+                runCurrent()
+            } else {
+                h.sim.controls.releaseHeld()
+                runCurrent()
+                assertIs<ReservationRecord.Reserved>(h.reservation.snapshot.value.reservations.single())
+                advanceTimeBy(30_001)
+            }
+            assertIs<ReservationRecord.Reserved>(h.reservation.snapshot.value.reservations.single())
+            assertEquals(1, h.observations.createRequests)
+            assertEquals(0, h.observations.heldCalls)
+            assertEquals(1, h.observations.activeReservations)
+        }
+    }
+
     @Test
     fun `MC-01 通常回は資格を確認せず既存の条件で予約でき、資格サービスを呼ばない`() = runTest {
         val h = Harness(this)

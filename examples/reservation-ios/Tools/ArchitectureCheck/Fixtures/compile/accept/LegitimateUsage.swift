@@ -12,12 +12,23 @@ func submit(core: ReservationCore, checkIn: CheckInCore) {
     }
     switch core.snapshot.request {
     case .unknown(let ticket)?: _ = core.checkStatus(ticket)
-    case .creating?, .checkingStatus?, .cancelling?, .notCreated?, .soldOut?, .registrationClosed?, .eligibilityLost?, nil: break
+    case .notCreated(let ticket, _)?: _ = core.retry(ticket)
+    case .creating?, .checkingStatus?, .cancelling?, .soldOut?, .registrationClosed?, .eligibilityLost?, nil: break
     }
     for case .reserved(let record) in core.snapshot.reservations {
         _ = core.cancel(record.cancel)
         for admission in record.admissions { _ = checkIn.checkIn(admission) }
     }
+}
+
+func recoverReservation(core: ReservationCore, draft: ConfirmedDraft) async -> ReservedRecord? {
+    guard case .accepted(let creation) = core.submit(draft),
+          case .unknown(let ticket)? = await creation.result(),
+          case .accepted(let lookup) = core.checkStatus(ticket),
+          case .reserved(let record)? = await lookup.result() else {
+        return nil
+    }
+    return record
 }
 
 func describe(_ result: Reverification) -> String {

@@ -27,6 +27,8 @@ public enum UsageObservation: Equatable, Sendable {
     case failed
 }
 
+/// キャンセルを受けた待機は速やかに終え、保留中の呼び出しを回収する。
+/// 要求がサービスで成立したかどうかは、キャンセルだけでは確定しない。
 public protocol ReservationPort: Sendable {
     func createReservation(request: RequestId, session: SessionId, participants: [ParticipantId]) async -> CreateObservation
     func lookUpReservation(request: RequestId) async -> LookupObservation

@@ -20,6 +20,7 @@ BUNDLED_SOURCES = (
     ("experiments/contract-comparisons.md", "docs/experiments/contract-comparisons.md"),
     ("experiments/i-check-in-qualification.md", "docs/experiments/i-check-in-qualification.md"),
     ("mobile-app/contract-evidence.md", "docs/mobile-app/contract-evidence.md"),
+    ("mobile-app/operation-execution.md", "docs/mobile-app/operation-execution.md"),
 )
 REQUIRED_READS = {
     "map": ("information-model.md", "record-storage.md"),

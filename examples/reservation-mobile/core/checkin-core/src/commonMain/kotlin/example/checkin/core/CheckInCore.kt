@@ -2,19 +2,21 @@ package example.checkin.core
 
 import example.kernel.Clock
 import example.kernel.EpochMillis
+import example.kernel.observeWithTimeout
+import example.kernel.registerOperation
 import example.reservation.core.AdmissionLookup
 import example.reservation.core.AdmissionSource
 import example.reservation.core.ReservationAdmission
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
@@ -67,26 +69,28 @@ class CheckInCore internal constructor(
     fun checkStatus(ticket: CheckInStatusTicket): CheckInAcceptance {
         val admission = ticket.admission
         val key = CheckInKey(admission.reservation, admission.participant)
-        val operation = synchronized(lock) {
+        val job = synchronized(lock) {
+            if (!scope.isActive) return CheckInAcceptance.Rejected(CheckInRejection.ScopeEnded)
             val current = entries[key]?.status
             if (current !is ParticipantCheckIn.Unknown || current.check !== ticket) {
                 val duplicate = current is ParticipantCheckIn.Processing
                 return CheckInAcceptance.Rejected(if (duplicate) CheckInRejection.Busy else CheckInRejection.Stale)
             }
             val operation = ++lastOperation
-            put(key, operation, ParticipantCheckIn.Processing(ProcessingStage.LookingUp))
-            operation
-        }
-        scope.launch {
-            val next: ParticipantCheckIn = when (observe(CheckInLookupObservation.Failed) { port.lookup(ticket.attempt) }) {
-                CheckInLookupObservation.Found -> ParticipantCheckIn.CheckedIn
-                CheckInLookupObservation.NotCreated -> ParticipantCheckIn.NotCreated(CheckInRetryTicket(admission))
-                CheckInLookupObservation.NotFound, CheckInLookupObservation.Failed ->
-                    ParticipantCheckIn.Unknown(CheckInStatusTicket(ticket.attempt, admission))
+            scope.registerOperation(
+                accept = { put(key, operation, ParticipantCheckIn.Processing(ProcessingStage.LookingUp)) },
+                interrupted = { settle(key, operation, current) },
+            ) {
+                val next = when (observe(CheckInLookupObservation.Failed) { port.lookup(ticket.attempt) }) {
+                    CheckInLookupObservation.Found -> ParticipantCheckIn.CheckedIn
+                    CheckInLookupObservation.NotCreated -> ParticipantCheckIn.NotCreated(CheckInRetryTicket.issue(admission))
+                    CheckInLookupObservation.NotFound, CheckInLookupObservation.Failed ->
+                        ParticipantCheckIn.Unknown(CheckInStatusTicket(ticket.attempt, admission))
+                }
+                settle(key, operation, next)
             }
-            settle(key, operation, next)
         }
-        return CheckInAcceptance.Accepted
+        return job.startOrReject()
     }
 
     private inline fun begin(
@@ -94,23 +98,45 @@ class CheckInCore internal constructor(
         admission: ReservationAdmission,
         precondition: (ParticipantCheckIn?) -> CheckInRejection?,
     ): CheckInAcceptance {
-        val operation = synchronized(lock) {
-            precondition(entries[key]?.status)?.let { return CheckInAcceptance.Rejected(it) }
+        val job = synchronized(lock) {
+            if (!scope.isActive) return CheckInAcceptance.Rejected(CheckInRejection.ScopeEnded)
+            val current = entries[key]?.status
+            precondition(current)?.let { return CheckInAcceptance.Rejected(it) }
             when (windowAt(admission.start)) {
                 Window.NotYetOpen -> return CheckInAcceptance.Rejected(CheckInRejection.NotYetOpen)
                 Window.Closed -> return CheckInAcceptance.Rejected(CheckInRejection.Closed)
                 Window.Open -> Unit
             }
             val operation = ++lastOperation
-            put(key, operation, ParticipantCheckIn.Processing(ProcessingStage.ConfirmingReservation))
-            operation
+            var sent: CheckInStatusTicket? = null
+            scope.registerOperation(
+                accept = { put(key, operation, ParticipantCheckIn.Processing(ProcessingStage.ConfirmingReservation)) },
+                interrupted = {
+                    val next = sent?.let { ParticipantCheckIn.Unknown(it) }
+                        ?: (current as? ParticipantCheckIn.NotCreated)
+                        ?: ParticipantCheckIn.NotAdmitted(Denial.ReservationUnconfirmed, admission)
+                    settle(key, operation, next)
+                },
+            ) {
+                proceed(key, operation, admission) { sent = it }
+            }
         }
-        scope.launch { proceed(key, operation, admission) }
+        return job.startOrReject()
+    }
+
+    private fun Job?.startOrReject(): CheckInAcceptance {
+        if (this == null) return CheckInAcceptance.Rejected(CheckInRejection.ScopeEnded)
+        start()
         return CheckInAcceptance.Accepted
     }
 
     // 照会中に受付時間が終わる場合があるため、受付作成前に時刻を確認し直す。
-    private suspend fun proceed(key: CheckInKey, operation: Long, requested: ReservationAdmission) {
+    private suspend fun proceed(
+        key: CheckInKey,
+        operation: Long,
+        requested: ReservationAdmission,
+        onSending: (CheckInStatusTicket) -> Unit,
+    ) {
         val askedAt = clock.now()
         val lookup = try {
             source.admission(key.reservation, key.participant)
@@ -120,6 +146,7 @@ class CheckInCore internal constructor(
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             AdmissionLookup.Unconfirmed
         }
+        currentCoroutineContext().ensureActive()
         val answeredAt = clock.now()
         val current = when (lookup) {
             is AdmissionLookup.Valid -> lookup.admission
@@ -139,12 +166,17 @@ class CheckInCore internal constructor(
         }
         if (!advance(key, operation, ProcessingStage.Recording)) return
         val attempt = newAttemptId()
+        val statusTicket = CheckInStatusTicket(attempt, admission)
         val next: ParticipantCheckIn = when (
-            observe(CheckInCreateObservation.NoResponse) { port.create(attempt, key.reservation, key.participant) }
+            observe(CheckInCreateObservation.NoResponse) {
+                currentCoroutineContext().ensureActive()
+                onSending(statusTicket)
+                port.create(attempt, key.reservation, key.participant)
+            }
         ) {
             CheckInCreateObservation.Recorded, CheckInCreateObservation.AlreadyRecorded -> ParticipantCheckIn.CheckedIn
-            CheckInCreateObservation.NotCreated -> ParticipantCheckIn.NotCreated(CheckInRetryTicket(admission))
-            CheckInCreateObservation.NoResponse -> ParticipantCheckIn.Unknown(CheckInStatusTicket(attempt, admission))
+            CheckInCreateObservation.NotCreated -> ParticipantCheckIn.NotCreated(CheckInRetryTicket.issue(admission))
+            CheckInCreateObservation.NoResponse -> ParticipantCheckIn.Unknown(statusTicket)
         }
         settle(key, operation, next)
     }
@@ -192,14 +224,8 @@ class CheckInCore internal constructor(
         state.value = CheckInSnapshot(entries.mapValues { it.value.status })
     }
 
-    private suspend fun <T> observe(unconfirmed: T, call: suspend () -> T): T = try {
-        withTimeoutOrNull(operationTimeout) { call() } ?: unconfirmed
-    } catch (e: CancellationException) {
-        currentCoroutineContext().ensureActive()
-        unconfirmed
-    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-        unconfirmed
-    }
+    private suspend fun <T> observe(unconfirmed: T, call: suspend () -> T): T =
+        observeWithTimeout(operationTimeout, unconfirmed, call)
 
     private class Entry(val operation: Long, val status: ParticipantCheckIn)
 }

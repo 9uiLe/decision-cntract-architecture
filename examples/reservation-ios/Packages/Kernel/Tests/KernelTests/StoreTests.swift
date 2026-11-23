@@ -20,6 +20,57 @@ struct StoreTests {
         var iterator = store.updates().makeAsyncIterator()
         #expect(await iterator.next() == 5)
     }
+
+    @Test func 購読のキャンセルと更新が競合しても両方が完了する() async {
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<8 {
+                group.addTask {
+                    for _ in 0..<200 {
+                        let store = Store(0) { $0 }
+                        let (ready, readiness) = AsyncStream.makeStream(of: Void.self)
+                        let subscriber = Task {
+                            var iterator = store.updates().makeAsyncIterator()
+                            let initial = await iterator.next()
+                            readiness.yield()
+                            _ = await iterator.next()
+                            return initial
+                        }
+                        var signal = ready.makeAsyncIterator()
+                        _ = await signal.next()
+                        await Task.yield()
+                        async let update: Void = store.mutate { $0 = 1 }
+                        subscriber.cancel()
+                        #expect(await subscriber.value == 0)
+                        await update
+                        #expect(store.snapshot == 1)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func 並行して更新しても購読者が受け取る値は逆順にならない() async {
+        let store = Store(0) { $0 }
+        let updates = store.updates()
+        let target = 1_000
+        let subscriber = Task {
+            var last = 0
+            for await value in updates {
+                #expect(value >= last)
+                if value == target { return true }
+                last = value
+            }
+            return false
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<10 {
+                group.addTask {
+                    for _ in 0..<100 { store.mutate { $0 += 1 } }
+                }
+            }
+        }
+        #expect(await subscriber.value)
+    }
 }
 
 @Suite(.timeLimit(.minutes(1)))
@@ -41,6 +92,48 @@ struct OperationTimeoutTests {
         timeout.expire()
         #expect(await result == nil)
     }
+
+    @Test(arguments: [true, false])
+    func 協調しない応答は手動で解放し期限が先なら遅い応答を捨てる(deadlineFirst: Bool) async {
+        let timeout = ManualTimeout()
+        let response = NonCooperativeResponse()
+        let cancellation = Deferred<Bool>()
+        let finished = Store(false) { $0 }
+        let operation = Task {
+            let result = await timeout.run {
+                await withTaskCancellationHandler {
+                    await response.wait()
+                } onCancel: {
+                    cancellation.complete(true)
+                }
+            }
+            finished.mutate { $0 = true }
+            return result
+        }
+        await response.waitUntilStarted()
+        if deadlineFirst {
+            timeout.expire()
+            #expect(await cancellation.wait() == true)
+            #expect(await response.isWaiting)
+            #expect(!finished.snapshot)
+        }
+        await response.release(7)
+        let result = await operation.value
+        if !deadlineFirst { timeout.expire() }
+        #expect(result == (deadlineFirst ? nil : 7))
+        #expect(finished.snapshot)
+        #expect(!(await response.isWaiting))
+    }
+
+    @Test func 呼び出し元がキャンセルした後の応答は観測の結果にしない() async {
+        let timeout = ManualTimeout()
+        let response = NonCooperativeResponse()
+        let operation = Task { await timeout.run { await response.wait() } }
+        await response.waitUntilStarted()
+        operation.cancel()
+        await response.release(7)
+        #expect(await operation.value == nil)
+    }
 }
 
 private final class Gate: Sendable {
@@ -61,5 +154,29 @@ private final class Gate: Sendable {
 
     func waitUntilWaiting() async {
         for await _ in waiting { return }
+    }
+}
+
+private actor NonCooperativeResponse {
+    private var response: CheckedContinuation<Int, Never>?
+    private var starting: CheckedContinuation<Void, Never>?
+
+    var isWaiting: Bool { response != nil }
+
+    func wait() async -> Int {
+        await withCheckedContinuation {
+            response = $0
+            starting?.resume()
+            starting = nil
+        }
+    }
+
+    func waitUntilStarted() async {
+        if response == nil { await withCheckedContinuation { starting = $0 } }
+    }
+
+    func release(_ value: Int) {
+        response?.resume(returning: value)
+        response = nil
     }
 }

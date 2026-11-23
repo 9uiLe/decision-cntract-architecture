@@ -10,7 +10,8 @@
     "verification/conformance/src/main/kotlin/example/reservation/conformance/violations/CompositionViolations.kt",
     "verification/compile-contracts/src/test/fixtures/reject/CheckInWithCurrentAdmission.kt",
     "verification/compile-contracts/src/test/fixtures/reject/RawIdentifiersToCheckIn.kt",
-    "verification/compile-contracts/src/test/fixtures/reject/CheckInWithoutQualification.kt"
+    "verification/compile-contracts/src/test/fixtures/reject/CheckInWithoutQualification.kt",
+    "verification/compile-contracts/src/test/fixtures/reject/ForgeEvidence.java"
   ],
   "steps": [
     {

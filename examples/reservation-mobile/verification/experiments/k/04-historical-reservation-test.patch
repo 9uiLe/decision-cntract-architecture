@@ -1,6 +1,6 @@
 --- a/core/reservation-core/src/commonMain/kotlin/example/reservation/core/ReservationCore.kt
 +++ b/core/reservation-core/src/commonMain/kotlin/example/reservation/core/ReservationCore.kt
-@@ -35,6 +35,7 @@
+@@ -39,6 +39,7 @@
      private val newRequestId: () -> RequestId,
      private val scope: CoroutineScope,
      private val operationTimeout: Duration,
@@ -8,7 +8,7 @@
  ) : AdmissionSource {
      private val lock = SynchronizedObject()
      private var lastOperation = 0L
-@@ -42,7 +43,7 @@
+@@ -46,7 +47,7 @@
          CoreSnapshot(
              draft = Draft(workshop = null, participants = emptyList(), confirmation = Confirmation.Unconfirmed),
              request = null,
@@ -31,7 +31,7 @@
          }
 --- a/core/reservation-core/src/commonTest/kotlin/example/reservation/core/ReservationCoreTest.kt
 +++ b/core/reservation-core/src/commonTest/kotlin/example/reservation/core/ReservationCoreTest.kt
-@@ -28,8 +28,8 @@
+@@ -30,8 +30,8 @@
  private const val START = 100 * HOUR
  private const val CANCEL_DEADLINE = START - 24 * HOUR
 
@@ -42,8 +42,8 @@
  private val alice = ParticipantId("alice")
  private val bob = ParticipantId("bob")
  private val catalog = Catalog(
-@@ -63,9 +63,9 @@
-     override suspend fun usage(reservation: ReservationId): UsageObservation = UsageObservation.Active
+@@ -66,9 +66,9 @@
+     override suspend fun usage(reservation: ReservationId): UsageObservation = onUsage(reservation)
  }
 
 -private object NoQualificationService : EligibilityPort {
@@ -54,8 +54,8 @@
  }
 
  private class Fixture(private val scope: TestScope, var now: Long = START - HOUR, timeout: kotlin.time.Duration = 30.seconds) {
-@@ -74,7 +74,7 @@
-     private val coroutines = CoroutineScope(SupervisorJob() + StandardTestDispatcher(scope.testScheduler))
+@@ -78,7 +78,7 @@
+     private val coroutines = CoroutineScope(lifetime + StandardTestDispatcher(scope.testScheduler))
      private val clock = Clock { EpochMillis(now) }
      val core = createReservationCore(
 -        catalog, port, createEligibilityCore(NoQualificationService, clock, coroutines, timeout), clock,
@@ -63,7 +63,7 @@
          coroutines, { RequestId("req-${++counter}") }, timeout,
      )
      val snapshot get() = core.snapshot.value
-@@ -82,7 +82,13 @@
+@@ -86,7 +86,13 @@
      fun confirmed(workshop: Workshop = pottery, who: List<ParticipantId> = listOf(alice)): ConfirmedDraft {
          core.selectWorkshop(workshop.id)
          who.forEach { core.toggleParticipant(it) }
@@ -78,7 +78,7 @@
      }
 
      fun reserve(workshop: Workshop = pottery): ReservationRecord.Reserved {
-@@ -117,7 +123,7 @@
+@@ -192,7 +198,7 @@
          val old = f.confirmed()
          f.core.toggleParticipant(bob)
          assertEquals(Rejection.Stale, f.core.submit(old).rejection())
@@ -87,7 +87,7 @@
          assertEquals(Acceptance.Accepted, f.core.submit(latest))
          runCurrent()
          assertEquals(1, f.port.createCalls.size)
-@@ -127,9 +133,9 @@
+@@ -202,9 +208,9 @@
      fun `参加者が空では確認できず、確認だけでは要求を送らない`() = runTest {
          val f = Fixture(this)
          f.core.selectWorkshop(pottery.id)
@@ -99,7 +99,7 @@
          runCurrent()
          assertTrue(f.port.createCalls.isEmpty())
      }
-@@ -194,7 +200,7 @@
+@@ -269,7 +275,7 @@
 
          f.core.selectWorkshop(pottery.id)
          f.core.toggleParticipant(bob)
@@ -108,7 +108,7 @@
          assertEquals(Rejection.Busy, f.core.submit(draft).rejection())
          assertEquals(pottery, f.snapshot.draft.workshop)
          assertEquals(unknown, f.snapshot.request)
-@@ -286,7 +292,7 @@
+@@ -361,7 +367,7 @@
          val notCreated = assertIs<ActiveRequest.NotCreated>(f.snapshot.request)
 
          f.now = START
@@ -119,7 +119,7 @@
      }
 --- a/core/reservation-core/src/commonTest/kotlin/example/reservation/core/QualifiedReservationTest.kt
 +++ b/core/reservation-core/src/commonTest/kotlin/example/reservation/core/QualifiedReservationTest.kt
-@@ -32,14 +32,13 @@
+@@ -35,14 +35,13 @@
  private const val START = 100 * HOUR
  private val pottery = QualificationKind("pottery-advanced")
  private val roasting = QualificationKind("roasting-advanced")
@@ -137,7 +137,7 @@
      listOf(Participant(alice, "アリス"), Participant(bob, "ボブ"), Participant(carol, "キャロル")),
  )
 
-@@ -128,29 +127,6 @@
+@@ -133,29 +132,6 @@
  @OptIn(ExperimentalCoroutinesApi::class)
  class QualifiedReservationTest {
      @Test
@@ -262,3 +262,36 @@
 +        assertEquals(1, simulator.controls.observations.value.checkInRecords.single().records)
 +    }
 +}
+--- a/core/reservation-core/src/jvmTest/kotlin/example/reservation/core/ReservationScopeRaceTest.kt
++++ b/core/reservation-core/src/jvmTest/kotlin/example/reservation/core/ReservationScopeRaceTest.kt
+@@ -122,11 +122,11 @@
+     val port = ScopeRacePort()
+     private val scope = CoroutineScope(lifetime + Dispatchers.Default)
+     private val clock = Clock { EpochMillis(0) }
+-    private val workshop = Workshop(SessionId("test"), "Test", EpochMillis(60_000), 1, NewBookingRequirement.NotRequired)
++    private val workshop = Workshop(SessionId("test"), "Test", EpochMillis(60_000), 1, NewBookingRequirement(QualificationKind("basic-safety")))
+     private val participant = Participant(ParticipantId("test"), "Test")
+     val core = createReservationCore(
+         Catalog(listOf(workshop), listOf(participant)), port,
+-        createEligibilityCore(ScopeRaceEligibilityPort, clock, scope, 30.seconds), clock,
++        createEligibilityCore(ScopeRaceEligibilityPort, clock, CoroutineScope(lifetime + Dispatchers.Unconfined), 30.seconds), clock,
+         scope, newRequestId, 30.seconds,
+     )
+     val draft: ConfirmedDraft
+@@ -134,12 +134,14 @@
+     init {
+         core.selectWorkshop(workshop.id)
+         core.toggleParticipant(participant.id)
+-        draft = assertIs<ConfirmOutcome.Confirmed>(core.confirmWithoutQualification()).draft
++        assertEquals(Acceptance.Accepted, core.requestEligibility())
++        draft = assertIs<ConfirmOutcome.Confirmed>(core.confirmQualified()).draft
+     }
+ }
+
+ private object ScopeRaceEligibilityPort : EligibilityPort {
+-    override suspend fun fetch(participant: ParticipantId, kind: QualificationKind) = QualificationObservation.Unavailable
++    override suspend fun fetch(participant: ParticipantId, kind: QualificationKind) =
++        QualificationObservation.Held(EpochMillis(60_000))
+ }
+
+ private class ScopeRacePort : ReservationPort {

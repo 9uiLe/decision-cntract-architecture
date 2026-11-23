@@ -3,6 +3,8 @@ package example.reservation.core
 import example.eligibility.core.EligibilityAuthority
 import example.eligibility.core.EligibilityCertificate
 import example.eligibility.core.EligibilityOutcome
+import example.eligibility.core.EligibilityRequestAcceptance
+import example.eligibility.core.EligibilityRequestRejection
 import example.eligibility.core.EligibilityStatus
 import example.eligibility.core.QualificationKind
 import example.eligibility.core.Reverification
@@ -12,17 +14,18 @@ import example.kernel.EpochMillis
 import example.kernel.ParticipantId
 import example.kernel.SessionId
 import example.kernel.frozen
+import example.kernel.observeWithTimeout
+import example.kernel.registerOperation
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
 private const val CANCELLATION_WINDOW_MILLIS = 24L * 60 * 60 * 1000
@@ -83,18 +86,26 @@ class ReservationCore internal constructor(
     }
 
     // 現在の参加者と必要資格に対応する確認を、資格 Core へ求める。予約の作成は開始しない。
-    fun requestEligibility(): Acceptance = synchronized(lock) {
-        val draft = state.value.draft
-        val workshop = draft.workshop ?: return@synchronized Acceptance.Rejected(Rejection.UnknownWorkshop)
-        val kind = when (val requirement = workshop.requirement) {
-            NewBookingRequirement.NotRequired -> return@synchronized Acceptance.Rejected(Rejection.QualificationNotRequired)
-            is NewBookingRequirement.Required -> requirement.kind
+    fun requestEligibility(): Acceptance {
+        val (participants, kind) = synchronized(lock) {
+            if (!scope.isActive) return Acceptance.Rejected(Rejection.ScopeEnded)
+            val draft = state.value.draft
+            val workshop = draft.workshop ?: return Acceptance.Rejected(Rejection.UnknownWorkshop)
+            val kind = when (val requirement = workshop.requirement) {
+                NewBookingRequirement.NotRequired -> return Acceptance.Rejected(Rejection.QualificationNotRequired)
+                is NewBookingRequirement.Required -> requirement.kind
+            }
+            if (draft.participants.isEmpty()) return Acceptance.Rejected(Rejection.NoParticipants)
+            draft.participants.filterNot { readinessOf(eligibility.status(it, kind), it, kind) is Readiness.Ready } to kind
         }
-        if (draft.participants.isEmpty()) return@synchronized Acceptance.Rejected(Rejection.NoParticipants)
-        draft.participants
-            .filterNot { readinessOf(eligibility.status(it, kind), it, kind) is Readiness.Ready }
-            .forEach { eligibility.request(it, kind) }
-        Acceptance.Accepted
+        if (participants.isEmpty()) return Acceptance.Accepted
+        val received = participants.count { participant ->
+            when (val result = eligibility.request(participant, kind)) {
+                EligibilityRequestAcceptance.Accepted -> true
+                is EligibilityRequestAcceptance.Rejected -> result.reason == EligibilityRequestRejection.Busy
+            }
+        }
+        return if (received == 0) Acceptance.Rejected(Rejection.ScopeEnded) else Acceptance.Accepted
     }
 
     fun confirmWithoutQualification(): ConfirmOutcome = synchronized(lock) {
@@ -105,7 +116,7 @@ class ReservationCore internal constructor(
             NewBookingRequirement.NotRequired -> Unit
         }
         if (current.draft.participants.isEmpty()) return@synchronized ConfirmOutcome.EmptyParticipants
-        commit(current, ConfirmedDraft.Open(workshop, current.draft.participants))
+        commit(current, ConfirmedDraft.Open.issue(workshop, current.draft.participants))
     }
 
     fun confirmQualified(): ConfirmOutcome = synchronized(lock) {
@@ -121,7 +132,7 @@ class ReservationCore internal constructor(
         val notReady = readiness.filter { it.second is Readiness.NotReady }.map { it.first }
         if (notReady.isNotEmpty()) return@synchronized ConfirmOutcome.EligibilityNotMet(notReady)
         val certificates = readiness.map { (it.second as Readiness.Ready).certificate }
-        commit(current, ConfirmedDraft.Qualified(workshop, participants, kind, certificates))
+        commit(current, ConfirmedDraft.Qualified.issue(workshop, participants, kind, certificates))
     }
 
     private fun commit(current: CoreSnapshot, confirmed: ConfirmedDraft): ConfirmOutcome {
@@ -140,11 +151,11 @@ class ReservationCore internal constructor(
             return@transact Step.Rejected(Rejection.RegistrationClosed)
         }
         val creating = ActiveRequest.Creating(nextOperation(), newRequestId(), confirmed, trigger = confirmed)
-        state.value = current.copy(
+        val next = current.copy(
             draft = current.draft.copy(confirmation = Confirmation.Unconfirmed),
             request = creating,
         )
-        Step.Accepted { launchCreate(creating) }
+        registerCreate(creating, next)
     }
 
     fun checkStatus(ticket: StatusCheckTicket): Acceptance = transact { current ->
@@ -153,8 +164,13 @@ class ReservationCore internal constructor(
             return@transact Step.Rejected(current.rejectionForUnmatched(ticket))
         }
         val checking = ActiveRequest.CheckingStatus(nextOperation(), ticket)
-        state.value = current.copy(request = checking)
-        Step.Accepted { launchLookup(checking) }
+        scope.registerOperation(
+            accept = { state.value = current.copy(request = checking) },
+            interrupted = { settle(checking.operation) { it.copy(request = request) } },
+        ) {
+            val observation = observe(LookupObservation.Failed) { port.lookup(ticket.request) }
+            settle(checking.operation) { it.afterLookup(checking, observation) }
+        }.toStep()
     }
 
     fun retry(ticket: RetryTicket): Acceptance = transact { current ->
@@ -164,8 +180,7 @@ class ReservationCore internal constructor(
         }
         if (isRegistrationClosed(ticket.draft.workshop)) return@transact Step.Rejected(Rejection.RegistrationClosed)
         val creating = ActiveRequest.Creating(nextOperation(), newRequestId(), ticket.draft, trigger = ticket, resting = request)
-        state.value = current.copy(request = creating)
-        Step.Accepted { launchCreate(creating) }
+        registerCreate(creating, current.copy(request = creating))
     }
 
     fun cancel(ticket: CancelTicket): Acceptance = transact { current ->
@@ -176,8 +191,23 @@ class ReservationCore internal constructor(
         if (current.request.blocksCancel()) return@transact Step.Rejected(Rejection.Busy)
         if (isCancellationClosed(record.booking.workshop)) return@transact Step.Rejected(Rejection.CancellationClosed)
         val cancelling = ActiveRequest.Cancelling(nextOperation(), record, ticket, resting = current.request)
-        state.value = current.copy(request = cancelling)
-        Step.Accepted { launchCancel(cancelling) }
+        var sent = false
+        scope.registerOperation(
+            accept = { state.value = current.copy(request = cancelling) },
+            interrupted = {
+                settle(cancelling.operation) {
+                    if (sent) it.afterCancel(cancelling, CancelObservation.NoResponse)
+                    else it.copy(request = cancelling.resting)
+                }
+            },
+        ) {
+            val observation = observe(CancelObservation.NoResponse) {
+                currentCoroutineContext().ensureActive()
+                sent = true
+                port.cancel(cancelling.reservation)
+            }
+            settle(cancelling.operation) { it.afterCancel(cancelling, observation) }
+        }.toStep()
     }
 
     // 成立が確認された予約に含まれる参加者だけを有効とする。取消の応答が失われた場合も判断できるよう、
@@ -192,19 +222,42 @@ class ReservationCore internal constructor(
         val admission = reserved.admissions.firstOrNull { it.participant == participant }
             ?: return AdmissionLookup.Unavailable(AdmissionUnavailableReason.NotIncluded)
         return when (observe(UsageObservation.Failed) { port.usage(reservation) }) {
-            UsageObservation.Active -> AdmissionLookup.Valid(CurrentAdmission(admission, clock.now()))
+            UsageObservation.Active -> recheckedAdmission(admission)
             UsageObservation.Cancelled -> AdmissionLookup.Unavailable(AdmissionUnavailableReason.Cancelled)
             UsageObservation.NotFound -> AdmissionLookup.Unavailable(AdmissionUnavailableReason.NotReserved)
             UsageObservation.Failed -> AdmissionLookup.Unconfirmed
         }
     }
 
+    private fun recheckedAdmission(admission: ReservationAdmission): AdmissionLookup {
+        val reservation = admission.reservation
+        val observedAt = clock.now()
+        return synchronized(lock) {
+            val current = state.value
+            when (current.reservations.firstOrNull { it.reservation == reservation }) {
+                null -> AdmissionLookup.Unavailable(AdmissionUnavailableReason.NotReserved)
+                is ReservationRecord.Cancelled -> AdmissionLookup.Unavailable(AdmissionUnavailableReason.Cancelled)
+                is ReservationRecord.Reserved -> {
+                    val cancelling = current.request as? ActiveRequest.Cancelling
+                    if (cancelling?.reservation == reservation) {
+                        AdmissionLookup.Unconfirmed
+                    } else {
+                        AdmissionLookup.Valid(CurrentAdmission(admission, observedAt))
+                    }
+                }
+            }
+        }
+    }
+
     private inline fun transact(decide: (CoreSnapshot) -> Step): Acceptance {
-        val step = synchronized(lock) { decide(state.value) }
+        val step = synchronized(lock) {
+            if (!scope.isActive) return Acceptance.Rejected(Rejection.ScopeEnded)
+            decide(state.value)
+        }
         return when (step) {
             is Step.Rejected -> Acceptance.Rejected(step.reason)
             is Step.Accepted -> {
-                step.start()
+                step.job.start()
                 Acceptance.Accepted
             }
         }
@@ -212,18 +265,32 @@ class ReservationCore internal constructor(
 
     // 新規作成を許す判断は、送信と再試行のどちらもここを通る。処理中の操作を確保した後で、資格を全員分まとめて
     // 再確認し、戻ってから受付終了を取り直す。許されなかったときは作成要求を送らない。
-    private fun launchCreate(request: ActiveRequest.Creating) {
-        scope.launch {
+    private fun registerCreate(request: ActiveRequest.Creating, accepted: CoreSnapshot): Step {
+        var sent = false
+        return scope.registerOperation(
+            accept = { state.value = accepted },
+            interrupted = {
+                settle(request.operation) {
+                    when {
+                        sent -> it.afterCreate(request, CreateObservation.NoResponse)
+                        request.resting != null -> it.copy(request = request.resting)
+                        else -> it.afterCreate(request, CreateObservation.NotCreated)
+                    }
+                }
+            },
+        ) {
             when (val permission = permitCreate(request.draft)) {
                 is CreatePermission.Denied -> settle(request.operation) { it.copy(request = request.deniedBy(permission.denial)) }
                 CreatePermission.Granted -> {
                     val observation = observe(CreateObservation.NoResponse) {
+                        currentCoroutineContext().ensureActive()
+                        sent = true
                         port.create(request.request, request.draft.workshop.id, request.draft.participants)
                     }
                     settle(request.operation) { it.afterCreate(request, observation) }
                 }
             }
-        }
+        }.toStep()
     }
 
     private suspend fun permitCreate(draft: ConfirmedDraft): CreatePermission {
@@ -274,30 +341,8 @@ class ReservationCore internal constructor(
                 is CreateDenial.EligibilityLost -> ActiveRequest.EligibilityLost(draft, denial.reason)
             }
 
-    private fun launchLookup(request: ActiveRequest.CheckingStatus) {
-        scope.launch {
-            val observation = observe(LookupObservation.Failed) { port.lookup(request.ticket.request) }
-            settle(request.operation) { it.afterLookup(request, observation) }
-        }
-    }
-
-    private fun launchCancel(request: ActiveRequest.Cancelling) {
-        scope.launch {
-            val observation = observe(CancelObservation.NoResponse) { port.cancel(request.reservation) }
-            settle(request.operation) { it.afterCancel(request, observation) }
-        }
-    }
-
-    // 時間切れ・例外・Port 側のキャンセルは、結果を確認できなかったこととして扱い、処理中のまま残さない。
-    // 外側の scope が止められた場合だけキャンセルを伝える。
-    private suspend fun <T> observe(unconfirmed: T, call: suspend () -> T): T = try {
-        withTimeoutOrNull(operationTimeout) { call() } ?: unconfirmed
-    } catch (e: CancellationException) {
-        currentCoroutineContext().ensureActive()
-        unconfirmed
-    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-        unconfirmed
-    }
+    private suspend fun <T> observe(unconfirmed: T, call: suspend () -> T): T =
+        observeWithTimeout(operationTimeout, unconfirmed, call)
 
     // 応答は、その操作がいまも現在の要求であるときにだけ反映する。古い応答は捨てる。
     private fun settle(operation: OperationId, next: (CoreSnapshot) -> CoreSnapshot) {
@@ -312,7 +357,7 @@ class ReservationCore internal constructor(
         when (observation) {
             is CreateObservation.Created -> withReserved(observation.reservation, request.draft.booking)
             CreateObservation.Full -> copy(request = ActiveRequest.SoldOut(request.draft))
-            CreateObservation.NotCreated -> copy(request = ActiveRequest.NotCreated(RetryTicket(request.draft)))
+            CreateObservation.NotCreated -> copy(request = ActiveRequest.NotCreated(RetryTicket.issue(request.draft)))
             CreateObservation.NoResponse ->
                 copy(request = ActiveRequest.Unknown(StatusCheckTicket(request.request, request.draft)))
         }
@@ -320,7 +365,7 @@ class ReservationCore internal constructor(
     private fun CoreSnapshot.afterLookup(request: ActiveRequest.CheckingStatus, observation: LookupObservation) =
         when (observation) {
             is LookupObservation.Found -> withReserved(observation.reservation, request.ticket.draft.booking)
-            LookupObservation.NotCreated -> copy(request = ActiveRequest.NotCreated(RetryTicket(request.ticket.draft)))
+            LookupObservation.NotCreated -> copy(request = ActiveRequest.NotCreated(RetryTicket.issue(request.ticket.draft)))
             LookupObservation.NotFound, LookupObservation.Failed ->
                 copy(request = ActiveRequest.Unknown(StatusCheckTicket(request.ticket.request, request.ticket.draft)))
         }
@@ -443,9 +488,11 @@ class ReservationCore internal constructor(
 
     private fun nextOperation(): OperationId = OperationId(++lastOperation)
 
+    private fun Job?.toStep(): Step = if (this == null) Step.Rejected(Rejection.ScopeEnded) else Step.Accepted(this)
+
     private sealed interface Step {
         class Rejected(val reason: Rejection) : Step
-        class Accepted(val start: () -> Unit) : Step
+        class Accepted(val job: Job) : Step
     }
 
     private sealed interface Readiness {

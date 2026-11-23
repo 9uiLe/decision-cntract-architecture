@@ -739,7 +739,7 @@ def render(view, metrics):
         readers = neighbors(view, node["id"], "参照", "in")
         parts.append(("参照元: " + short(names, readers), 14, MUTED, 6))
         if node.get("bundled_files"):
-            parts.append(("同梱思想 %d ファイル（出典 S01 から S06）" % node["bundled_files"], 14, MUTED, 4))
+            parts.append(("同梱思想 %d ファイル（出典は索引を参照）" % node["bundled_files"], 14, MUTED, 4))
         reference_parts.append(parts)
     columns = 3
     reference_boxes, reference_width = row_layout(metrics, reference_parts, region_inner, columns, GAP)

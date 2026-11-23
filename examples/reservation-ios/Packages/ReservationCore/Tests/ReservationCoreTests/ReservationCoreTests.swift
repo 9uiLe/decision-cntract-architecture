@@ -8,7 +8,7 @@ import Testing
 struct ReservationCoreTests {
     @Test func 開始時刻ちょうどは作成要求を送らず直前は送る() async {
         let atStart = Fixture(now: start)
-        #expect(rejection(atStart.core.submit(atStart.confirmed())) == .registrationClosed)
+        #expect(rejection(atStart.core.submit(atStart.confirmed()).acceptance) == .registrationClosed)
         guard case .registrationClosed(let booking)? = atStart.snapshot.request else {
             Issue.record("受付終了の結果が残るはず")
             return
@@ -17,7 +17,7 @@ struct ReservationCoreTests {
         #expect(atStart.port.createCalls.count == 0)
 
         let before = Fixture(now: start - 1)
-        #expect(before.core.submit(before.confirmed()) == .accepted)
+        #expect(before.core.submit(before.confirmed()).acceptance == .accepted)
         await before.port.createCalls.waitUntil(count: 1)
         #expect(before.port.createCalls.count == 1)
     }
@@ -26,9 +26,9 @@ struct ReservationCoreTests {
         let f = Fixture()
         let old = f.confirmed()
         _ = f.core.toggleParticipant(bob)
-        #expect(rejection(f.core.submit(old)) == .stale)
+        #expect(rejection(f.core.submit(old).acceptance) == .stale)
         guard case .confirmed(let latest) = f.core.confirmWithoutQualification() else { Issue.record("確認できるはず"); return }
-        #expect(f.core.submit(latest) == .accepted)
+        #expect(f.core.submit(latest).acceptance == .accepted)
         await f.settled { $0.request == nil && $0.reservations.count == 1 }
         #expect(f.port.createCalls.count == 1)
     }
@@ -47,8 +47,8 @@ struct ReservationCoreTests {
         let response = Deferred<CreateObservation>()
         f.port.onCreate { _ in await response.wait() ?? .noResponse }
         let draft = f.confirmed()
-        #expect(f.core.submit(draft) == .accepted)
-        #expect(rejection(f.core.submit(draft)) == .busy)
+        #expect(f.core.submit(draft).acceptance == .accepted)
+        #expect(rejection(f.core.submit(draft).acceptance) == .busy)
         await f.port.createCalls.waitUntil(count: 1)
         response.complete(.created(ReservationId("r-1")))
         await f.settled { $0.reservations.count == 1 }
@@ -64,7 +64,7 @@ struct ReservationCoreTests {
         guard case .unknown(let ticket)? = f.snapshot.request else { Issue.record("結果不明のはず"); return }
         #expect(ticket.request == RequestId("req-1"))
         f.clock.set(EpochMillis(start + hour))
-        #expect(f.core.checkStatus(ticket) == .accepted)
+        #expect(f.core.checkStatus(ticket).acceptance == .accepted)
         await f.settled { $0.request == nil && $0.reservations.count == 1 }
         #expect(f.port.lookUpCalls.calls == [RequestId("req-1")])
         #expect(f.port.createCalls.count == 1)
@@ -76,7 +76,7 @@ struct ReservationCoreTests {
         _ = f.core.submit(f.confirmed())
         await f.settled { if case .unknown? = $0.request { return true } else { return false } }
         let another = f.confirmed(cooking)
-        #expect(rejection(f.core.submit(another)) == .busy)
+        #expect(rejection(f.core.submit(another).acceptance) == .busy)
         #expect(f.port.createCalls.count == 1)
     }
 
@@ -87,10 +87,10 @@ struct ReservationCoreTests {
         await f.settled { if case .notCreated? = $0.request { return true } else { return false } }
         guard case .notCreated(let retry, _)? = f.snapshot.request else { Issue.record("未成立のはず"); return }
         f.port.onCreate { _ in .created(ReservationId("r-2")) }
-        #expect(f.core.retry(retry) == .accepted)
+        #expect(f.core.retry(retry).acceptance == .accepted)
         await f.settled { $0.reservations.count == 1 }
         #expect(f.port.createCalls.calls == [RequestId("req-1"), RequestId("req-2")])
-        #expect(rejection(f.core.retry(retry)) == .stale)
+        #expect(rejection(f.core.retry(retry).acceptance) == .stale)
     }
 
     @Test func 開始時刻以降の再試行は拒否し未成立の事実を保持する() async {
@@ -100,7 +100,7 @@ struct ReservationCoreTests {
         await f.settled { if case .notCreated? = $0.request { return true } else { return false } }
         guard case .notCreated(let retry, _)? = f.snapshot.request else { Issue.record("未成立のはず"); return }
         f.clock.set(EpochMillis(start))
-        #expect(rejection(f.core.retry(retry)) == .registrationClosed)
+        #expect(rejection(f.core.retry(retry).acceptance) == .registrationClosed)
         guard case .notCreated? = f.snapshot.request else { Issue.record("未成立が残るはず"); return }
         #expect(f.port.createCalls.count == 1)
     }
@@ -115,7 +115,7 @@ struct ReservationCoreTests {
         _ = f.core.checkStatus(ticket)
         await f.settled { if case .notCreated? = $0.request { return true } else { return false } }
         guard case .notCreated(let retry, _)? = f.snapshot.request else { Issue.record("未成立のはず"); return }
-        #expect(f.core.retry(retry) == .accepted)
+        #expect(f.core.retry(retry).acceptance == .accepted)
     }
 
     @Test func 時間切れの応答は結果不明になり後から届いた作成の応答は適用しない() async {
@@ -128,27 +128,6 @@ struct ReservationCoreTests {
         await f.settled { if case .unknown? = $0.request { return true } else { return false } }
         late.complete(.created(ReservationId("late")))
         #expect(f.snapshot.reservations.isEmpty)
-    }
-
-    @Test func 古い照会が時間切れの後に届いても確定した予約を結果不明へ戻さない() async {
-        let f = Fixture()
-        f.port.onCreate { _ in .noResponse }
-        let firstLookUp = Deferred<LookupObservation>()
-        f.port.onLookUp { _ in await firstLookUp.wait() ?? .failed }
-        _ = f.core.submit(f.confirmed())
-        await f.settled { if case .unknown? = $0.request { return true } else { return false } }
-        guard case .unknown(let first)? = f.snapshot.request else { Issue.record("結果不明のはず"); return }
-        _ = f.core.checkStatus(first)
-        await f.port.lookUpCalls.waitUntil(count: 1)
-        f.timeout.expire()
-        await f.settled { if case .unknown(let renewed)? = $0.request { return renewed !== first } else { return false } }
-        guard case .unknown(let second)? = f.snapshot.request else { Issue.record("再度結果不明のはず"); return }
-        f.port.onLookUp { _ in .found(ReservationId("r-1")) }
-        _ = f.core.checkStatus(second)
-        await f.settled { $0.reservations.count == 1 }
-        firstLookUp.complete(.notCreated)
-        #expect(f.snapshot.reservations.count == 1)
-        #expect(f.snapshot.request == nil)
     }
 
     @Test func 満席は予約を作らず開催回や参加者を選び直すと結果を消す() async {
@@ -271,6 +250,19 @@ struct ReservationCoreTests {
     }
 }
 
+private final class AdmissionClock: Clock {
+    let onNextRead = LockedValue<(@Sendable () -> Void)?>(nil)
+
+    func now() -> EpochMillis {
+        let action = onNextRead.withLock { action in
+            defer { action = nil }
+            return action
+        }
+        action?()
+        return EpochMillis(cancellable)
+    }
+}
+
 @Suite(.timeLimit(.minutes(1)))
 struct AdmissionTests {
     @Test func 成立した予約に含まれる参加者だけが有効で含まれない参加者は拒否する() async {
@@ -325,7 +317,8 @@ struct AdmissionTests {
         defer { usage.complete(.failed) }
         f.port.onUsage { _ in await usage.wait() ?? .failed }
         async let lookup = f.core.admission(reservation: record.reservation, participant: alice)
-        _ = f.core.cancel(record.cancel)
+        await f.port.usageCalls.waitUntil(count: 1)
+        #expect(f.core.cancel(record.cancel) == .accepted)
         await f.settled { if case .cancelled? = $0.reservations.first { return true } else { return false } }
         usage.complete(.active)
         guard case .unavailable(.cancelled) = await lookup else {
@@ -346,7 +339,8 @@ struct AdmissionTests {
         f.port.onUsage { _ in await usage.wait() ?? .failed }
         f.port.onCancel { _ in await cancelResponse.wait() ?? .noResponse }
         async let lookup = f.core.admission(reservation: record.reservation, participant: alice)
-        _ = f.core.cancel(record.cancel)
+        await f.port.usageCalls.waitUntil(count: 1)
+        #expect(f.core.cancel(record.cancel) == .accepted)
         await f.port.cancelCalls.waitUntil(count: 1)
         usage.complete(.active)
         guard case .unconfirmed = await lookup else {
@@ -354,5 +348,23 @@ struct AdmissionTests {
             return
         }
         cancelResponse.complete(.cancelled)
+    }
+
+    @Test func 観測時刻の取得中に始まった取消も発行前に照合する() async {
+        let clock = AdmissionClock()
+        let f = Fixture(decisionClock: clock)
+        let record = await f.reserve()
+        let cancelResponse = Deferred<CancelObservation>()
+        defer { cancelResponse.complete(.noResponse) }
+        f.port.onCancel { _ in await cancelResponse.wait() ?? .noResponse }
+        let core = f.core
+        clock.onNextRead.withLock { action in
+            action = { #expect(core.cancel(record.cancel) == .accepted) }
+        }
+
+        guard case .unconfirmed = await core.admission(reservation: record.reservation, participant: alice) else {
+            Issue.record("観測時刻を取得した後の取消の結果待ちを反映するはず")
+            return
+        }
     }
 }

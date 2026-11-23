@@ -28,7 +28,7 @@
         ":reservation-core:compileKotlinJvm"
       ],
       "diagnostics": [
-        "e:\\ core/reservation\\-core/src/commonMain/kotlin/example/reservation/core/ReservationCore\\.kt:194:16\\ \\[NO_ELSE_IN_WHEN\\].*"
+        "e:\\ core/reservation\\-core/src/commonMain/kotlin/example/reservation/core/ReservationCore\\.kt:224:16\\ \\[NO_ELSE_IN_WHEN\\].*"
       ]
     },
     {
@@ -40,7 +40,7 @@
         ":ui:compileKotlinJvm"
       ],
       "diagnostics": [
-        "e:\\ ui/src/commonMain/kotlin/example/reservation/ui/Messages\\.kt:101:70\\ \\[NO_ELSE_IN_WHEN\\].*"
+        "e:\\ ui/src/commonMain/kotlin/example/reservation/ui/Messages\\.kt:103:70\\ \\[NO_ELSE_IN_WHEN\\].*"
       ]
     },
     {

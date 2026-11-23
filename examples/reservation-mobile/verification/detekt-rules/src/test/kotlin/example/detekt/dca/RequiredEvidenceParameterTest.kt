@@ -82,6 +82,20 @@ class RequiredEvidenceParameterTest {
     }
 
     @Test
+    fun `発行型の可変長引数はゼロ件で呼べるので報告する`() {
+        val findings = lint(
+            """
+            package sample.app
+            import sample.core.Pass
+            fun enter(vararg tokens: Pass): Boolean = tokens.isNotEmpty()
+            fun omitted(): Boolean = enter()
+            fun greet(vararg names: String): Boolean = names.isNotEmpty()
+            """.trimIndent(),
+        )
+        assertEquals(listOf(3), findings.map { it.location.source.line })
+    }
+
+    @Test
     fun `internal と private の操作の省略可能な引数は対象にしない`() {
         val findings = lint(
             """

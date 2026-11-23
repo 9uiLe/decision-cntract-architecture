@@ -1,8 +1,45 @@
 # 検証記録
 
-コミット `30f5e84` の[基準仕様](core-contracts.md)と、そこから個別に実行した変更実験・比較実験の結果です。
+以下の「基準仕様」から「比較 C1〜C3」までは、コミット `30f5e84` の[基準仕様](core-contracts.md)と、そこから個別に実行した変更実験・比較実験の結果です。
 
 ![検証記録の4種類と、未実施の範囲。](../assets/mobile-verification-map.svg)
+
+## 操作の寿命と発行境界の検証
+
+`125e0b8` を基準に、外部 Port の開始通知、保留、解放で順序を作った。表の旧実装欄は今回実行した比較を示す。[操作ごとの規則](operation-execution.md)
+
+| 入力と順序 | 旧実装の観測 | 変更後の観測 |
+| --- | --- | --- |
+| Kotlin の予約利用照会を開始し、同じ予約を取消済みまたは取消中にしてから Active を返す | どちらも `Valid` | 取消済みは `Unavailable(Cancelled)`、取消中は `Unconfirmed`。予約 API の直接呼び出しで再現 |
+| Swift の Active 応答後、観測時刻を読む時計から同じ予約の取消を開始 | 取消が受理されても有効な観測を発行 | 観測時刻取得後の保護区間で取消中を確認。古い Active から証明を発行しない |
+| Kotlin の予約受理後、Worker 開始前または作成 Port 呼び出し中に親 Scope を終了 | 両方で `Creating` が残った | 未送信なら未成立、送信に入った後なら元の要求 ID の結果不明。終了後の新規受付は拒否 |
+| 独立した Java 21 の利用側から確認済み下書き2種と再試行券2種を構築 | Kotlin の `internal` コンストラクタ4個を通常の Java ソースから呼べた | 同じ4箇所を javac が private アクセスとして拒否。正規の利用側から手元の券を渡す操作はコンパイル可能 |
+
+資格の再確認を二つ保留して逆順に解放するテストでは、それぞれの返値と最終公開状態を別々に照合する。時間切れでは非協調 Port を手動解放し、遅い未成立応答を結果不明に適用しないことを検査する。Swift の予約 receipt では待機者のキャンセル後にも他の待機者が同じ成立結果を受け取ることを確認する。
+
+Swift では、公開 `Store` の購読解除と更新を並行させる試験も行った。変更前は二回とも5秒の上限で停止した。更新順を守るロックと、購読者を登録・削除するロックを分けた後は、最適化ビルドで購読解除と更新20,000組を三回完走し、並行更新10,000件でも届いた値の順序と最終値が一致した。この試験は観測した競合の回帰を検査するもので、全スケジュールを網羅するものではない。
+
+### 今回実行した検査
+
+| 対象 | 環境と結果 |
+| --- | --- |
+| Kotlin モバイル | Kotlin 2.3.21 と kotlinx.coroutines 1.10.2。Gradle JVM の予約 Core 56、資格 Core 9、来場受付 Core 18、シミュレーター28、Compose UI 18 が通過。UI には実際のクリック試験を含む |
+| 型と依存 | Kotlin/Java の独立コンパイル契約25件、detekt ルール58件、Android conformance 9件が通過。Swift の公開コンストラクタ変異は、意図した証明書の偽造負例だけを通してしまうことを確認 |
+| Swift パッケージ | Swift 6.3、Linux 検証用ロックで Kernel 8、予約 Core 45、資格 Core 9、来場受付 Core 16、シミュレーター31が通過。Kernel と予約 Core は最適化構成でも通過。境界検査ツールの単体テスト21件と SwiftLint 0.65.1 を実行 |
+| 仕様変更 H〜L・比較 C1〜C3 | それぞれ隔離コピーで検証スクリプトを最後まで実行。各段階の期待診断、修正後のテストと変更範囲を照合。I の Android conformance は javac を含む Temurin 21 に切り替えて通過 |
+| Android | API 37 用のデバッグ APK をビルドし署名を確認。対象13個の detekt 実行で本体の指摘は0件。KVM のない環境でソフトウェアエミュレーターの起動を試したが、8分後も ADB は offline、画面は 0×0 のため端末上の操作は未検証 |
+| Plugin | 同梱文書の内容、参照索引、概要図の再生成一致を検査。Python 3.12 のテスト89件通過。Nix devShell は環境に `nix` がなく未実行 |
+
+### 再実行
+
+KMP は `examples/reservation-mobile` で次を実行する。実スレッドで受付と終了を重ねる検査は予約 Core の `jvmTest` に含まれる。仮想時刻を使う共通テストは開始順と応答順を指定している。
+
+```sh
+./gradlew :reservation-core:jvmTest :eligibility-core:jvmTest :checkin-core:jvmTest \
+  :adapter-simulator:jvmTest :ui:jvmTest :compile-contracts:test :detekt-rules:test
+```
+
+Swift は macOS で `examples/reservation-ios/Tools/check.sh` を使う。今回の Linux 環境では Apple の `os` モジュールを提供できないため、Core の動作テストに限り、同じロック API を Foundation の `NSLock` で実装した検証用モジュールをリンクした。Apple 製のロック、SwiftUI の描画、iOS Simulator の操作はこの結果の範囲外。
 
 ## 基準仕様
 

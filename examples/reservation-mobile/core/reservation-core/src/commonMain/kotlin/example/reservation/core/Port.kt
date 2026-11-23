@@ -36,6 +36,10 @@ sealed interface UsageObservation {
     data object Failed : UsageObservation
 }
 
+/**
+ * キャンセルを受けた待機は速やかに終え、保留中の呼び出しを回収する。
+ * 要求がサービスで成立したかどうかは、キャンセルだけでは確定しない。
+ */
 interface ReservationPort {
     suspend fun create(request: RequestId, session: SessionId, participants: List<ParticipantId>): CreateObservation
     suspend fun lookup(request: RequestId): LookupObservation

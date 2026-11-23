@@ -14,6 +14,10 @@ sealed interface QualificationObservation {
     data object Unavailable : QualificationObservation
 }
 
+/**
+ * キャンセルを受けた待機は速やかに終え、保留中の呼び出しを回収する。
+ * 要求がサービスで成立したかどうかは、キャンセルだけでは確定しない。
+ */
 interface EligibilityPort {
     suspend fun fetch(participant: ParticipantId, kind: QualificationKind): QualificationObservation
 }

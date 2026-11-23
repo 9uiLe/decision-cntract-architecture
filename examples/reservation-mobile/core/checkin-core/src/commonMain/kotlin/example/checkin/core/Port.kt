@@ -24,6 +24,10 @@ sealed interface CheckInLookupObservation {
     data object Failed : CheckInLookupObservation
 }
 
+/**
+ * キャンセルを受けた待機は速やかに終え、保留中の呼び出しを回収する。
+ * 要求がサービスで成立したかどうかは、キャンセルだけでは確定しない。
+ */
 interface CheckInPort {
     suspend fun create(attempt: CheckInAttemptId, reservation: ReservationId, participant: ParticipantId): CheckInCreateObservation
     suspend fun lookup(attempt: CheckInAttemptId): CheckInLookupObservation

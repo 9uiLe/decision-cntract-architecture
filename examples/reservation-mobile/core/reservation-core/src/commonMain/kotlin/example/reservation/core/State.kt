@@ -145,6 +145,7 @@ enum class Rejection {
     UnknownParticipant,
     Stale,
     Busy,
+    ScopeEnded,
     RegistrationClosed,
     CancellationClosed,
     QualificationNotRequired,

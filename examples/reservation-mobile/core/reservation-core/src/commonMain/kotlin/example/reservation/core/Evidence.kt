@@ -8,6 +8,7 @@ import example.kernel.IssuedEvidence
 import example.kernel.ParticipantId
 import example.kernel.SessionId
 import example.kernel.frozen
+import kotlin.jvm.JvmSynthetic
 
 // 証拠型は data class にしない。copy で別の内容へ付け替えられないようにするため。
 // 構築は Core だけが行い、操作の受付時に同一性（===）で「いま有効な発行物」と照合される。
@@ -21,17 +22,23 @@ sealed class ConfirmedDraft {
     internal abstract val certificates: List<EligibilityCertificate>
 
     @IssuedEvidence
-    class Open internal constructor(
+    class Open private constructor(
         override val workshop: Workshop,
         participants: List<ParticipantId>,
     ) : ConfirmedDraft() {
         override val participants: List<ParticipantId> = participants.frozen()
         override val booking: Booking get() = Booking(workshop, participants, BookedBasis.WithoutQualification)
         internal override val certificates: List<EligibilityCertificate> get() = emptyList()
+
+        companion object {
+            @JvmSynthetic
+            internal fun issue(workshop: Workshop, participants: List<ParticipantId>): Open =
+                Open(workshop, participants)
+        }
     }
 
     @IssuedEvidence
-    class Qualified internal constructor(
+    class Qualified private constructor(
         override val workshop: Workshop,
         participants: List<ParticipantId>,
         val kind: QualificationKind,
@@ -40,6 +47,16 @@ sealed class ConfirmedDraft {
         override val participants: List<ParticipantId> = participants.frozen()
         internal override val certificates: List<EligibilityCertificate> = certificates.frozen()
         override val booking: Booking get() = Booking(workshop, participants, BookedBasis.WithQualification(kind))
+
+        companion object {
+            @JvmSynthetic
+            internal fun issue(
+                workshop: Workshop,
+                participants: List<ParticipantId>,
+                kind: QualificationKind,
+                certificates: List<EligibilityCertificate>,
+            ): Qualified = Qualified(workshop, participants, kind, certificates)
+        }
     }
 }
 
@@ -50,9 +67,14 @@ class StatusCheckTicket internal constructor(
 )
 
 @IssuedEvidence
-class RetryTicket internal constructor(
+class RetryTicket private constructor(
     val draft: ConfirmedDraft,
-)
+) {
+    companion object {
+        @JvmSynthetic
+        internal fun issue(draft: ConfirmedDraft): RetryTicket = RetryTicket(draft)
+    }
+}
 
 @IssuedEvidence
 class CancelTicket internal constructor(

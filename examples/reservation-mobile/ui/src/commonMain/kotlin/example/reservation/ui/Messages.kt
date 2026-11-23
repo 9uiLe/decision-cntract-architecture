@@ -15,6 +15,7 @@ fun rejectionMessage(rejection: Rejection): String = when (rejection) {
     Rejection.UnknownParticipant -> "選択した参加者を確認できませんでした。"
     Rejection.Stale -> "画面の内容が古くなっています。最新の状態を確認してください。"
     Rejection.Busy -> "処理中、または結果を確認できていない予約操作があります。先にその状況を確認してください。"
+    Rejection.ScopeEnded -> "予約の操作を終了したため、受け付けられませんでした。"
     Rejection.RegistrationClosed -> "この開催回は受付を終了しています。別の開催回を選んでください。"
     Rejection.CancellationClosed -> "取消期限（開始の24時間前）に達しているため取り消せません。予約は維持されています。"
     Rejection.QualificationNotRequired -> "この開催回では資格の確認は必要ありません。"
@@ -32,6 +33,7 @@ fun confirmFailureMessage(outcome: ConfirmOutcome): String? = when (outcome) {
 
 fun checkInRejectionMessage(rejection: CheckInRejection): String = when (rejection) {
     CheckInRejection.Busy -> "この参加者の受付を処理しています。結果を待ってください。"
+    CheckInRejection.ScopeEnded -> "来場受付の操作を終了したため、受け付けられませんでした。"
     CheckInRejection.AlreadyCheckedIn -> "この参加者はすでに受付済みです。"
     CheckInRejection.Unresolved -> "前回の受付の結果を確認できていません。先に受付の状況を照会してください。"
     CheckInRejection.Stale -> "画面の内容が古くなっています。最新の状態を確認してください。"

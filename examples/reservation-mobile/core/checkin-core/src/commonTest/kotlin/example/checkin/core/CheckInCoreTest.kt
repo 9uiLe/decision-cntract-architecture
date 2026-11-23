@@ -36,6 +36,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -90,7 +91,8 @@ private class CheckInService : CheckInPort {
 private class World(private val scope: TestScope, var now: Long = START - 72 * HOUR) {
     val reservations = ReservationService()
     val checkIns = CheckInService()
-    private val coroutines = CoroutineScope(SupervisorJob() + StandardTestDispatcher(scope.testScheduler))
+    val lifetime = SupervisorJob()
+    private val coroutines = CoroutineScope(lifetime + StandardTestDispatcher(scope.testScheduler))
     private val clock = Clock { EpochMillis(now) }
     val reservation = createReservationCore(
         catalog,
@@ -132,6 +134,39 @@ private class World(private val scope: TestScope, var now: Long = START - 72 * H
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CheckInCoreTest {
+    @Test
+    fun `Scope終了前に登録した受付は未発行なら受付不能になり、以降は拒否する`() = runTest {
+        val w = World(this, START - 10 * MINUTE)
+        val record = w.reserve()
+        val admission = w.admission(record, alice)
+        assertEquals(CheckInAcceptance.Accepted, w.core.checkIn(admission))
+        w.lifetime.cancel()
+        runCurrent()
+
+        val stopped = assertIs<ParticipantCheckIn.NotAdmitted>(w.status(record, alice))
+        assertEquals(Denial.ReservationUnconfirmed, stopped.denial)
+        assertEquals(CheckInAcceptance.Rejected(CheckInRejection.ScopeEnded), w.core.checkIn(admission))
+        assertEquals(0, w.sourceCalls)
+        assertEquals(emptyList(), w.checkIns.creates)
+    }
+
+    @Test
+    fun `受付作成中にScopeが終了したら結果不明に元の試行を保持する`() = runTest {
+        val w = World(this, START - 10 * MINUTE)
+        val record = w.reserve()
+        w.checkIns.onCreate = { awaitCancellation() }
+        assertEquals(CheckInAcceptance.Accepted, w.core.checkIn(w.admission(record, alice)))
+        runCurrent()
+        val attempt = w.checkIns.creates.single()
+        w.lifetime.cancel()
+        runCurrent()
+
+        val unknown = assertIs<ParticipantCheckIn.Unknown>(w.status(record, alice))
+        assertEquals(attempt, unknown.check.attempt)
+        assertEquals(CheckInAcceptance.Rejected(CheckInRejection.ScopeEnded), w.core.checkStatus(unknown.check))
+        assertEquals(emptyList(), w.checkIns.lookups)
+    }
+
     @Test
     fun `二人の予約でAだけ受け付けると、Aだけ受付済みでBは未受付のまま`() = runTest {
         val w = World(this)

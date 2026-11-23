@@ -29,7 +29,7 @@
         ":reservation-core:compileKotlinJvm"
       ],
       "diagnostics": [
-        "e:\\ core/reservation\\-core/src/commonMain/kotlin/example/reservation/core/ReservationCore\\.kt:429:9\\ \\[NO_ELSE_IN_WHEN\\].*"
+        "e:\\ core/reservation\\-core/src/commonMain/kotlin/example/reservation/core/ReservationCore\\.kt:474:9\\ \\[NO_ELSE_IN_WHEN\\].*"
       ]
     },
     {
@@ -53,8 +53,8 @@
         ":eligibility-core:compileKotlinJvm"
       ],
       "diagnostics": [
-        "e:\\ core/eligibility\\-core/src/commonMain/kotlin/example/eligibility/core/EligibilityCore\\.kt:73:13\\ \\[NO_ELSE_IN_WHEN\\].*",
-        "e:\\ core/eligibility\\-core/src/commonMain/kotlin/example/eligibility/core/EligibilityCore\\.kt:99:9\\ \\[NO_ELSE_IN_WHEN\\].*"
+        "e:\\ core/eligibility\\-core/src/commonMain/kotlin/example/eligibility/core/EligibilityCore\\.kt:76:13\\ \\[NO_ELSE_IN_WHEN\\].*",
+        "e:\\ core/eligibility\\-core/src/commonMain/kotlin/example/eligibility/core/EligibilityCore\\.kt:102:9\\ \\[NO_ELSE_IN_WHEN\\].*"
       ]
     },
     {
@@ -66,7 +66,7 @@
         ":ui:compileKotlinJvm"
       ],
       "diagnostics": [
-        "e:\\ ui/src/commonMain/kotlin/example/reservation/ui/Messages\\.kt:56:69\\ \\[NO_ELSE_IN_WHEN\\].*",
+        "e:\\ ui/src/commonMain/kotlin/example/reservation/ui/Messages\\.kt:58:69\\ \\[NO_ELSE_IN_WHEN\\].*",
         "e:\\ ui/src/commonMain/kotlin/example/reservation/ui/Projection\\.kt:68:71\\ \\[NO_ELSE_IN_WHEN\\].*"
       ]
     },

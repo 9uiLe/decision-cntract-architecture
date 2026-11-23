@@ -26,7 +26,7 @@ private let catalog = Catalog(
     participants: [Participant(id: alice, name: "A"), Participant(id: bob, name: "B")]
 )
 
-private struct World {
+struct World {
     let simulator: Simulator
     let clock = ManualClock(EpochMillis(origin))
     let timeout = ManualTimeout()
@@ -63,16 +63,20 @@ private struct World {
     }
 
     func reserveOpen(_ who: [ParticipantId]) async -> ReservedRecord {
+        await reserved(reservation.submit(confirmedOpen(who)))
+    }
+
+    func confirmedOpen(_ who: [ParticipantId]) -> ConfirmedDraft {
         _ = reservation.selectWorkshop(open.id)
         for participant in who { _ = reservation.toggleParticipant(participant) }
         guard case .confirmed(let draft) = reservation.confirmWithoutQualification() else { fatalError("確認できるはず") }
-        _ = reservation.submit(draft)
-        return await reserved()
+        return draft
     }
 
-    func reserved() async -> ReservedRecord {
-        _ = await firstValue(of: reservation.snapshots()) { $0.request == nil && !$0.reservations.isEmpty }
-        guard case .reserved(let record)? = reservation.snapshot.reservations.last else { fatalError("成立するはず") }
+    func reserved(_ operation: ReservationOperation<ReservationCreation>) async -> ReservedRecord {
+        guard case .accepted(let receipt) = operation, case .reserved(let record)? = await receipt.result() else {
+            fatalError("成立するはず")
+        }
         return record
     }
 
@@ -137,8 +141,7 @@ struct ReservationAcceptanceTests {
     @Test func MC_02_要資格回で全員の資格が有効なら予約でき作成要求は一度() async {
         let w = World(holdings: holdings([alice, bob], until: origin + 500 * hour))
         guard case .confirmed(let draft) = await w.qualifiedConfirmation([alice, bob]) else { Issue.record("確認済みのはず"); return }
-        _ = w.reservation.submit(draft)
-        _ = await w.reserved()
+        _ = await w.reserved(w.reservation.submit(draft))
         #expect(w.observed.createRequests == 1)
         #expect(w.observed.activeReservations == 1)
     }
@@ -171,7 +174,7 @@ struct ReservationAcceptanceTests {
         let w = World(holdings: holdings([alice, bob], until: origin + 500 * hour))
         guard case .confirmed(let draft) = await w.qualifiedConfirmation([alice]) else { Issue.record("確認済みのはず"); return }
         _ = w.reservation.toggleParticipant(bob)
-        #expect(w.reservation.submit(draft) == .rejected(.stale))
+        #expect(w.reservation.submit(draft).acceptance == .rejected(.stale))
         #expect(w.observed.createRequests == 0)
     }
 
@@ -193,11 +196,14 @@ struct ReservationAcceptanceTests {
         _ = w.reservation.selectWorkshop(open.id)
         _ = w.reservation.toggleParticipant(alice)
         guard case .confirmed(let draft) = w.reservation.confirmWithoutQualification() else { Issue.record("確認済みのはず"); return }
-        _ = w.reservation.submit(draft)
-        _ = await firstValue(of: w.reservation.snapshots()) { if case .unknown? = $0.request { return true } else { return false } }
-        guard case .unknown(let ticket)? = w.reservation.snapshot.request else { Issue.record("結果不明のはず"); return }
-        _ = w.reservation.checkStatus(ticket)
-        _ = await w.reserved()
+        guard case .accepted(let creation) = w.reservation.submit(draft), case .unknown(let ticket)? = await creation.result() else {
+            Issue.record("結果不明のはず")
+            return
+        }
+        guard case .accepted(let lookup) = w.reservation.checkStatus(ticket), case .reserved? = await lookup.result() else {
+            Issue.record("照会で成立を確認するはず")
+            return
+        }
         #expect(w.observed.createRequests == 1)
         #expect(w.observed.lookUpRequests == 1)
         #expect(w.observed.activeReservations == 1)
@@ -282,8 +288,7 @@ struct CheckInAcceptanceTests {
     @Test func MC_17_予約後に資格だけが失効しても予約を維持して二人とも時間内に受付でき来場時に資格を再確認しない() async {
         let w = World(holdings: holdings([alice, bob], until: advanced.start.value - 20 * minute))
         guard case .confirmed(let draft) = await w.qualifiedConfirmation([alice, bob]) else { Issue.record("確認済みのはず"); return }
-        _ = w.reservation.submit(draft)
-        let record = await w.reserved()
+        let record = await w.reserved(w.reservation.submit(draft))
         let before = w.observed.qualificationRequests
         w.clock.set(EpochMillis(advanced.start.value - 10 * minute))
         for participant in [alice, bob] {

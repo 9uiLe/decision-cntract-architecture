@@ -12,9 +12,7 @@ struct CoreState: Sendable {
     }
 }
 
-enum CoreStep: Sendable {
+enum CoreStep<Job: Sendable>: Sendable {
     case rejected(Rejection)
-    case create(CreateJob)
-    case lookUp(operation: OperationId, ticket: StatusCheckTicket)
-    case cancel(CancelJob)
+    case accepted(Job)
 }

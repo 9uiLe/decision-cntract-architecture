@@ -19,7 +19,7 @@ import org.jetbrains.kotlin.psi.psiUtil.visibilityModifierTypeOrDefault
 class RequiredEvidenceParameter(config: Config) :
     Rule(
         config,
-        "公開の操作が要求する確認済みの値は、既定値や null で省略できる引数にしない。",
+        "公開の操作が要求する確認済みの値は、既定値・null・可変長引数で省略できる引数にしない。",
     ),
     RequiresAnalysisApi {
 
@@ -36,7 +36,9 @@ class RequiredEvidenceParameter(config: Config) :
             marked to type.isMarkedNullable
         }
         if (!issued) return
-        if (parameter.hasDefaultValue()) {
+        if (parameter.isVarArg) {
+            report(Finding(Entity.from(parameter), "確認済みの値が可変長引数です。呼び出し側がゼロ件で渡せないようにしてください。"))
+        } else if (parameter.hasDefaultValue()) {
             report(Finding(Entity.from(parameter), "確認済みの値の引数に既定値があります。呼び出し側が前提を省略できないようにしてください。"))
         } else if (nullable) {
             report(Finding(Entity.from(parameter), "確認済みの値の引数が null を許しています。前提を必須にしてください。"))

@@ -21,7 +21,7 @@ sealed interface EligibilityStatus {
     class Settled(val outcome: EligibilityOutcome) : EligibilityStatus
 }
 
-enum class EligibilityRequestRejection { Busy }
+enum class EligibilityRequestRejection { Busy, ScopeEnded }
 
 sealed interface EligibilityRequestAcceptance {
     data object Accepted : EligibilityRequestAcceptance

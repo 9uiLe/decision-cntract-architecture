@@ -125,9 +125,9 @@ struct World {
         _ = reservation.selectWorkshop(workshop.id)
         for participant in who { _ = reservation.toggleParticipant(participant) }
         guard case .confirmed(let draft) = reservation.confirmWithoutQualification() else { fatalError("確認できるはず") }
-        _ = reservation.submit(draft)
-        _ = await firstValue(of: reservation.snapshots()) { $0.request == nil && !$0.reservations.isEmpty }
-        guard case .reserved(let record)? = reservation.snapshot.reservations.last else { fatalError("成立するはず") }
+        guard case .accepted(let receipt) = reservation.submit(draft), case .reserved(let record)? = await receipt.result() else {
+            fatalError("成立するはず")
+        }
         return record
     }
 

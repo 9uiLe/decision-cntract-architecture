@@ -8,12 +8,14 @@ private let bob = ParticipantId("bob")
 private let kind = QualificationKind(id: "pottery-advanced")
 
 private final class Service: EligibilityPort {
+    typealias FetchHandler = @Sendable (ParticipantId, Int) async -> QualificationObservation?
+
     private struct State: Sendable {
         var observations: [ParticipantId: QualificationObservation] = [:]
         var fetches = 0
         var holding = false
         var held: [CheckedContinuation<Void, Never>] = []
-        var onFetch: (@Sendable (ParticipantId) -> Void)?
+        var onFetch: FetchHandler?
     }
 
     private let state = LockedBox(State())
@@ -24,7 +26,7 @@ private final class Service: EligibilityPort {
 
     func hold() { state.withLock { $0.holding = true } }
 
-    func onFetch(_ body: @escaping @Sendable (ParticipantId) -> Void) { state.withLock { $0.onFetch = body } }
+    func onFetch(_ body: @escaping FetchHandler) { state.withLock { $0.onFetch = body } }
 
     var fetches: Int { state.withLock { $0.fetches } }
 
@@ -38,11 +40,11 @@ private final class Service: EligibilityPort {
     }
 
     func fetchQualification(participant: ParticipantId, kind: QualificationKind) async -> QualificationObservation {
-        let hook = state.withLock { s -> (@Sendable (ParticipantId) -> Void)? in
+        let (hook, fetch) = state.withLock { s in
             s.fetches += 1
-            return s.onFetch
+            return (s.onFetch, s.fetches)
         }
-        hook?(participant)
+        if let observation = await hook?(participant, fetch) { return observation }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let resumeNow = state.withLock { s -> Bool in
                 guard s.holding else { return true }
@@ -148,7 +150,10 @@ struct EligibilityCoreTests {
         await f.settled(alice, bob)
         let certificates = [alice, bob].compactMap { certificate(f.outcome($0)) }
         let clock = f.clock
-        f.service.onFetch { if $0 == bob { clock.set(EpochMillis(1_000)) } }
+        f.service.onFetch { participant, _ in
+            if participant == bob { clock.set(EpochMillis(1_000)) }
+            return nil
+        }
         guard case .failed(.expired) = await f.core.verify(certificates) else {
             Issue.record("全観測の後の時刻で期限切れと判定するはず")
             return
@@ -181,6 +186,47 @@ struct EligibilityCoreTests {
         guard case .verified(let verified) = await f.core.verify(issued) else { Issue.record("再確認は成立するはず"); return }
         #expect(Set(verified.map(\.checkedAt)) == [EpochMillis(2_000)])
         #expect(verified.count == 2)
+    }
+
+    @Test func 同じ対象の再確認が逆順に完了しても各照会で証明し先に更新された公開状態を保つ() async throws {
+        let f = Fixture()
+        f.service.set(alice, .held(expiresAt: EpochMillis(9_000)))
+        #expect(f.core.request(participant: alice, kind: kind) == .accepted)
+        await f.settled(alice)
+        let issued = try #require(certificate(f.outcome(alice)))
+
+        let firstStarted = Deferred<Bool>()
+        let firstResponse = Deferred<QualificationObservation>()
+        defer { firstResponse.complete(.unavailable) }
+        f.service.onFetch { _, fetch in
+            if fetch == 2 {
+                firstStarted.complete(true)
+                return await firstResponse.wait()
+            }
+            return .held(expiresAt: EpochMillis(4_000))
+        }
+        async let first = f.core.verify([issued])
+        try #require(await firstStarted.wait() == true)
+
+        f.clock.set(EpochMillis(2_000))
+        let second = await f.core.verify([issued])
+        f.clock.set(EpochMillis(3_000))
+        firstResponse.complete(.held(expiresAt: EpochMillis(6_000)))
+        guard case .verified(let earlier) = await first, case .verified(let later) = second else {
+            Issue.record("両方の再確認が照会した結果から証明書を発行するはず")
+            return
+        }
+        #expect(earlier.map(\.checkedAt) == [EpochMillis(3_000)])
+        #expect(later.map(\.checkedAt) == [EpochMillis(2_000)])
+        #expect(certificate(f.outcome(alice))?.checkedAt == EpochMillis(2_000))
+        let key = EligibilityKey(participant: alice, kind: kind)
+        guard case .settled(let published)? = f.core.snapshot.statuses[key] else {
+            Issue.record("公開状態が確定しているはず")
+            return
+        }
+        #expect(certificate(published)?.checkedAt == EpochMillis(2_000))
+        f.clock.set(EpochMillis(4_000))
+        #expect(isExpired(f.outcome(alice)))
     }
 
     @Test func 購読は現在の状態から始まり確認の進行を順に受け取る() async {

@@ -1,5 +1,4 @@
-// 打ち切りは Task のキャンセルで伝える。Port の実装はキャンセルに応答して戻らなければ、呼び出しが残り続ける。
-// 時間切れの勝敗を実時間に固定しないため、テストは ManualTimeout で決める。
+/// 一回の Port 呼び出しを計測する。期限でキャンセルを伝え、Port が戻ってから結果を返す。
 public protocol OperationTimeout: Sendable {
     func run<T: Sendable>(_ operation: @escaping @Sendable () async -> T) async -> T?
 }
@@ -39,7 +38,10 @@ public func raceAgainstDeadline<T: Sendable>(
     deadline: @escaping @Sendable () async -> Bool
 ) async -> T? {
     await withTaskGroup(of: Race<T>.self) { group in
-        group.addTask { .finished(await operation()) }
+        group.addTask {
+            guard !Task.isCancelled else { return .abandoned }
+            return .finished(await operation())
+        }
         group.addTask { await deadline() ? .expired : .abandoned }
         var result: T?
         var decided = false
@@ -56,6 +58,6 @@ public func raceAgainstDeadline<T: Sendable>(
             }
             group.cancelAll()
         }
-        return result
+        return Task.isCancelled ? nil : result
     }
 }

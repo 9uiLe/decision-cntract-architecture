@@ -17,12 +17,16 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 
 private const val HOUR = 3_600_000L
 private const val START = 100 * HOUR
@@ -44,6 +48,7 @@ private class ScriptedPort : ReservationPort {
     var onCreate: suspend (RequestId) -> CreateObservation = { CreateObservation.Created(ReservationId("r-1")) }
     var onLookup: suspend (RequestId) -> LookupObservation = { LookupObservation.NotFound }
     var onCancel: suspend (ReservationId) -> CancelObservation = { CancelObservation.Cancelled }
+    var onUsage: suspend (ReservationId) -> UsageObservation = { UsageObservation.Active }
 
     override suspend fun create(request: RequestId, session: SessionId, participants: List<ParticipantId>): CreateObservation {
         createCalls += request
@@ -60,7 +65,7 @@ private class ScriptedPort : ReservationPort {
         return onCancel(reservation)
     }
 
-    override suspend fun usage(reservation: ReservationId): UsageObservation = UsageObservation.Active
+    override suspend fun usage(reservation: ReservationId): UsageObservation = onUsage(reservation)
 }
 
 private object NoQualificationService : EligibilityPort {
@@ -71,7 +76,8 @@ private object NoQualificationService : EligibilityPort {
 private class Fixture(private val scope: TestScope, var now: Long = START - HOUR, timeout: kotlin.time.Duration = 30.seconds) {
     val port = ScriptedPort()
     private var counter = 0
-    private val coroutines = CoroutineScope(SupervisorJob() + StandardTestDispatcher(scope.testScheduler))
+    val lifetime = SupervisorJob()
+    private val coroutines = CoroutineScope(lifetime + StandardTestDispatcher(scope.testScheduler))
     private val clock = Clock { EpochMillis(now) }
     val core = createReservationCore(
         catalog, port, createEligibilityCore(NoQualificationService, clock, coroutines, timeout), clock,
@@ -97,6 +103,110 @@ private fun Acceptance.rejection() = (this as Acceptance.Rejected).reason
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReservationCoreTest {
     @Test
+    fun `終了したScopeは受付を拒否し下書きと予約を保持する`() = runTest {
+        val f = Fixture(this, now = CANCEL_DEADLINE - 1)
+        val reserved = f.reserve()
+        val draft = f.confirmed(cooking)
+        val before = f.snapshot
+        f.lifetime.cancel()
+
+        assertEquals(Rejection.ScopeEnded, f.core.submit(draft).rejection())
+        assertEquals(Rejection.ScopeEnded, f.core.cancel(reserved.cancel).rejection())
+        assertEquals(Rejection.ScopeEnded, f.core.requestEligibility().rejection())
+        assertEquals(before, f.snapshot)
+        assertEquals(1, f.port.createCalls.size)
+        assertTrue(f.port.cancelCalls.isEmpty())
+    }
+
+    @Test
+    fun `実行前にScopeが終了しても作成中のまま残らない`() = runTest {
+        val f = Fixture(this)
+        val draft = f.confirmed()
+        assertEquals(Acceptance.Accepted, f.core.submit(draft))
+        f.lifetime.cancel()
+        runCurrent()
+        assertIs<ActiveRequest.NotCreated>(f.snapshot.request)
+        assertTrue(f.port.createCalls.isEmpty())
+    }
+
+    @Test
+    fun `作成呼び出し中にScopeが終了しても元の要求を保持する`() = runTest {
+        val f = Fixture(this)
+        f.port.onCreate = { awaitCancellation() }
+        assertEquals(Acceptance.Accepted, f.core.submit(f.confirmed()))
+        runCurrent()
+        val request = f.port.createCalls.single()
+        f.lifetime.cancel()
+        runCurrent()
+        assertEquals(request, assertIs<ActiveRequest.Unknown>(f.snapshot.request).check.request)
+    }
+
+    @Test
+    fun `取消が実行中にScopeが終了したら予約と結果不明の取消を記録する`() = runTest {
+        val f = Fixture(this, now = CANCEL_DEADLINE - 1)
+        val reserved = f.reserve()
+        f.port.onCancel = { awaitCancellation() }
+        assertEquals(Acceptance.Accepted, f.core.cancel(reserved.cancel))
+        runCurrent()
+        assertEquals(listOf(reserved.reservation), f.port.cancelCalls)
+
+        f.lifetime.cancel()
+        runCurrent()
+        assertNull(f.snapshot.request)
+        val retained = assertIs<ReservationRecord.Reserved>(f.snapshot.reservations.single())
+        assertEquals(reserved.reservation, retained.reservation)
+        assertEquals(CancelFailure.NoResponse, retained.lastCancelFailure)
+    }
+
+    @Test
+    fun `利用状態の照会中に取消が成立したら有効な確認を発行しない`() = runTest {
+        val f = Fixture(this, now = CANCEL_DEADLINE - 1)
+        val record = f.reserve()
+        val usageStarted = CompletableDeferred<Unit>()
+        val usage = CompletableDeferred<UsageObservation>()
+        f.port.onUsage = {
+            usageStarted.complete(Unit)
+            usage.await()
+        }
+        val lookup = async { f.core.admission(record.reservation, alice) }
+        usageStarted.await()
+
+        assertEquals(Acceptance.Accepted, f.core.cancel(record.cancel))
+        runCurrent()
+        assertIs<ReservationRecord.Cancelled>(f.snapshot.reservations.single())
+        usage.complete(UsageObservation.Active)
+
+        assertEquals(AdmissionUnavailableReason.Cancelled, assertIs<AdmissionLookup.Unavailable>(lookup.await()).reason)
+    }
+
+    @Test
+    fun `利用状態の照会中に取消の結果待ちになったら確認不能にする`() = runTest {
+        val f = Fixture(this, now = CANCEL_DEADLINE - 1)
+        val record = f.reserve()
+        val usageStarted = CompletableDeferred<Unit>()
+        val usage = CompletableDeferred<UsageObservation>()
+        val cancel = CompletableDeferred<CancelObservation>()
+        f.port.onUsage = {
+            usageStarted.complete(Unit)
+            usage.await()
+        }
+        f.port.onCancel = { cancel.await() }
+        val lookup = async { f.core.admission(record.reservation, alice) }
+        usageStarted.await()
+
+        assertEquals(Acceptance.Accepted, f.core.cancel(record.cancel))
+        runCurrent()
+        assertEquals(listOf(record.reservation), f.port.cancelCalls)
+        assertIs<ActiveRequest.Cancelling>(f.snapshot.request)
+        usage.complete(UsageObservation.Active)
+
+        val result = lookup.await()
+        cancel.complete(CancelObservation.Cancelled)
+        runCurrent()
+        assertEquals(AdmissionLookup.Unconfirmed, result)
+    }
+
+    @Test
     fun `開始時刻ちょうどは作成要求を送らず、直前は送る`() = runTest {
         val atStart = Fixture(this, now = START)
         assertEquals(Rejection.RegistrationClosed, atStart.core.submit(atStart.confirmed()).rejection())
@@ -109,6 +219,14 @@ class ReservationCoreTest {
         assertEquals(Acceptance.Accepted, before.core.submit(before.confirmed()))
         runCurrent()
         assertEquals(1, before.port.createCalls.size)
+
+        val queued = Fixture(this, now = START - 1)
+        assertEquals(Acceptance.Accepted, queued.core.submit(queued.confirmed()))
+        assertIs<ActiveRequest.Creating>(queued.snapshot.request)
+        queued.now = START
+        runCurrent()
+        assertTrue(queued.port.createCalls.isEmpty())
+        assertEquals(pottery, assertIs<ActiveRequest.RegistrationClosed>(queued.snapshot.request).workshop)
     }
 
     @Test
@@ -375,6 +493,42 @@ class ReservationCoreTest {
     }
 
     @Test
+    fun `協調しない Port は手動で解放し期限が先なら遅い未成立を捨てる`() = runTest {
+        for (deadlineFirst in listOf(true, false)) {
+            val f = Fixture(this, timeout = 5.seconds)
+            val response = CompletableDeferred<CreateObservation>()
+            val portReturned = CompletableDeferred<Unit>()
+            f.port.onCreate = {
+                withContext(NonCancellable) { response.await().also { portReturned.complete(Unit) } }
+            }
+            f.core.submit(f.confirmed())
+            runCurrent()
+            try {
+                assertEquals(1, f.port.createCalls.size)
+                if (deadlineFirst) {
+                    advanceTimeBy(5_001)
+                    assertIs<ActiveRequest.Creating>(f.snapshot.request)
+                    assertTrue(!portReturned.isCompleted)
+                }
+            } finally {
+                response.complete(
+                    if (deadlineFirst) CreateObservation.NotCreated else CreateObservation.Created(ReservationId("r-1")),
+                )
+                runCurrent()
+            }
+            assertTrue(portReturned.isCompleted)
+            if (deadlineFirst) {
+                assertIs<ActiveRequest.Unknown>(f.snapshot.request)
+                assertTrue(f.snapshot.reservations.isEmpty())
+            } else {
+                advanceTimeBy(5_001)
+                assertNull(f.snapshot.request)
+                assertIs<ReservationRecord.Reserved>(f.snapshot.reservations.single())
+            }
+        }
+    }
+
+    @Test
     fun `Port の例外と Port 側のキャンセルは処理中のまま残さない`() = runTest {
         val thrown = Fixture(this)
         thrown.port.onCreate = { error("接続できません") }
@@ -440,8 +594,10 @@ class ReservationCoreTest {
 
         f.now = CANCEL_DEADLINE - 1
         assertEquals(Acceptance.Accepted, f.core.cancel(reserved.cancel))
+        f.now = CANCEL_DEADLINE
         runCurrent()
         assertEquals(1, f.port.cancelCalls.size)
+        assertIs<ReservationRecord.Cancelled>(f.snapshot.reservations.single())
     }
 
     @Test
@@ -453,6 +609,8 @@ class ReservationCoreTest {
 
         assertEquals(Acceptance.Accepted, f.core.cancel(reserved.cancel))
         assertEquals(Rejection.Busy, f.core.cancel(reserved.cancel).rejection())
+        runCurrent()
+        assertEquals(listOf(reserved.reservation), f.port.cancelCalls)
         f.now = CANCEL_DEADLINE + HOUR
         gate.complete(CancelObservation.Cancelled)
         runCurrent()

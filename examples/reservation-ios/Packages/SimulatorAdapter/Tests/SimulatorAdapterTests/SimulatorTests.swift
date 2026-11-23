@@ -70,6 +70,51 @@ struct SimulatorTests {
         #expect(simulator.controls.observations.heldCalls == 0)
     }
 
+    @Test(arguments: [true, false])
+    func Adapterの保留は期限と作成応答のうち先に到着した結果で決着する(deadlineFirst: Bool) async {
+        let w = World()
+        w.controls.enqueueCreate(.holdResponse)
+        guard case .accepted(let receipt) = w.reservation.submit(w.confirmedOpen([alice])) else {
+            Issue.record("作成要求を受け付けるはず")
+            return
+        }
+        _ = await firstValue(of: w.controls.observationUpdates()) { $0.heldCalls == 1 }
+        if deadlineFirst {
+            w.timeout.expire()
+            guard case .unknown(let ticket)? = await receipt.result() else {
+                Issue.record("期限後は結果不明のはず")
+                return
+            }
+            #expect(w.observed.heldCalls == 0)
+            w.controls.releaseHeld()
+            guard case .unknown(let retained)? = await receipt.result() else {
+                Issue.record("作成の決着は変わらないはず")
+                return
+            }
+            #expect(retained === ticket)
+            guard case .accepted(let lookup) = w.reservation.checkStatus(ticket),
+                  case .reserved? = await lookup.result() else {
+                Issue.record("サービスでは成立しているはず")
+                return
+            }
+        } else {
+            w.controls.releaseHeld()
+            guard case .reserved(let record)? = await receipt.result() else {
+                Issue.record("期限前の応答で成立するはず")
+                return
+            }
+            w.timeout.expire()
+            guard case .reserved(let retained)? = await receipt.result() else {
+                Issue.record("作成の決着は変わらないはず")
+                return
+            }
+            #expect(retained.cancel === record.cancel)
+        }
+        #expect(w.observed.createRequests == 1)
+        #expect(w.observed.heldCalls == 0)
+        #expect(w.observed.activeReservations == 1)
+    }
+
     @Test func リセットは記録と台本と回数を消し初期の資格に戻す() async {
         let kind = QualificationKind(id: "pottery-advanced")
         let holding = QualificationHolding(participant: alice, kind: kind, expiresAt: EpochMillis(9_000))

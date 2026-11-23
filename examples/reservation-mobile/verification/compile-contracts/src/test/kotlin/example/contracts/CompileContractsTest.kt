@@ -1,12 +1,20 @@
 package example.contracts
 
+import example.checkin.core.CheckInRetryTicket
+import example.reservation.core.ConfirmedDraft
+import example.reservation.core.RetryTicket
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
+import java.lang.reflect.Modifier
 import java.nio.file.Files
+import javax.tools.DiagnosticCollector
+import javax.tools.JavaFileObject
+import javax.tools.ToolProvider
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.jetbrains.kotlin.cli.common.ExitCode
 import org.jetbrains.kotlin.cli.jvm.K2JVMCompiler
@@ -36,11 +44,72 @@ private fun compile(source: File): Compilation {
     return Compilation(exit, errors, log)
 }
 
-private fun fixtureFiles(kind: String): List<File> =
-    File(fixtures, kind).listFiles { file -> file.extension == "kt" }.orEmpty().sortedBy { it.name }
+private fun fixtureFiles(kind: String, extension: String = "kt"): List<File> =
+    File(fixtures, kind).listFiles { file -> file.extension == extension }.orEmpty().sortedBy { it.name }
+
+private fun compileJava(source: File): Compilation {
+    val compiler = checkNotNull(ToolProvider.getSystemJavaCompiler())
+    val out = Files.createTempDirectory("dca-java-contract").toFile()
+    val diagnostics = DiagnosticCollector<JavaFileObject>()
+    try {
+        compiler.getStandardFileManager(diagnostics, null, Charsets.UTF_8).use { fileManager ->
+            val compiled = compiler.getTask(
+                null, fileManager, diagnostics,
+                listOf("-proc:none", "-classpath", classpath, "-d", out.absolutePath),
+                null, fileManager.getJavaFileObjects(source),
+            ).call()
+            val errors = diagnostics.diagnostics.filter { it.kind == javax.tools.Diagnostic.Kind.ERROR }
+            return Compilation(
+                if (compiled) ExitCode.OK else ExitCode.COMPILATION_ERROR,
+                errors.map { Diagnostic(source.name, it.lineNumber.toInt(), it.code) },
+                diagnostics.diagnostics.joinToString("\n"),
+            )
+        }
+    } finally {
+        out.deleteRecursively()
+    }
+}
 
 // fixture ごとに別のテストにする。弱化で想定外にコンパイルできた fixture を、失敗したテスト名で特定するため。
 class CompileContractsTest {
+    @Test
+    fun `発行口は Java ソースから呼び出せない`() {
+        val issuers = listOf(
+            ConfirmedDraft.Open.Companion::class.java,
+            ConfirmedDraft.Qualified.Companion::class.java,
+            RetryTicket.Companion::class.java,
+            CheckInRetryTicket.Companion::class.java,
+        )
+        for (issuer in issuers) {
+            val exposed = issuer.declaredMethods.filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic }
+            assertEquals(emptyList(), exposed, issuer.name)
+        }
+    }
+
+    @TestFactory
+    fun `Java の利用側も確認済みの値や券を直接作れない`(): List<DynamicTest> {
+        val accepted = fixtureFiles("accept", "java")
+        val rejected = fixtureFiles("reject", "java")
+        assertTrue(accepted.isNotEmpty() && rejected.isNotEmpty())
+        return accepted.map { file ->
+            DynamicTest.dynamicTest("accept/${file.name}") {
+                val result = compileJava(file)
+                assertEquals(ExitCode.OK, result.exit, result.log)
+                assertEquals(emptyList(), result.errors, file.name)
+            }
+        } + rejected.map { file ->
+            DynamicTest.dynamicTest("reject/${file.name}") {
+                val expected = file.readLines().mapIndexedNotNull { index, line ->
+                    Regex("// VIOLATION \\[([\\w.]+)]").find(line)?.let { Diagnostic(file.name, index + 1, it.groupValues[1]) }
+                }
+                assertTrue(expected.isNotEmpty(), file.name)
+                val result = compileJava(file)
+                assertEquals(ExitCode.COMPILATION_ERROR, result.exit, "${file.name}\n${result.log}")
+                assertEquals(expected, result.errors.sortedBy { it.line }, result.log)
+            }
+        }
+    }
+
     @TestFactory
     fun `正規の公開契約だけを使う利用側は、Core ごとのジャーだけでコンパイルできる`(): List<DynamicTest> {
         val accepted = fixtureFiles("accept")
