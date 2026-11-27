@@ -30,7 +30,7 @@ Android・iOS で画面を共有する KMP 版は、参加資格、予約、来�
 
 ## dca Plugin で既存プロジェクトに導入する
 
-既存プロジェクトの一つの業務フローに DCA を段階的に導入するための Plugin を、[plugins/dca](plugins/dca) に置いています。Claude Code と Codex CLI で使えます。Skill は 8 つで、業務フローの判断と保証の所在を整理する `map`、問題を調べる `scan`、未決の判断を合意する `interview`、段階移行を進める `refactor`、Lint を提案する `lint`、入口を案内する `guide`、原則を説明する `principles`、構成図を示す `overview` です。構成は [dca の構成図](plugins/dca/docs/overview.svg)で読めます。
+既存プロジェクトの一つの業務フローに DCA を段階的に導入するための Plugin を、[plugins/dca](plugins/dca) に置いています。Claude Code と Codex CLI で使えます。Skill は 10 個で、業務フローの判断と保証の所在を整理する `map`、問題を調べる `scan`、未決の判断を合意する `interview`、段階移行を進める `refactor`、仕様の変更を質問に変える `change`、状態図から新しい業務フローの契約を導く `model`、Lint を提案する `lint`、入口を案内する `guide`、原則を説明する `principles`、構成図を示す `overview` です。構成は [dca の構成図](plugins/dca/docs/overview.svg)で読めます。
 
 手元に clone したこのリポジトリのルートで次のコマンドを実行します。このリポジトリを marketplace として追加し、`dca` を導入します。
 

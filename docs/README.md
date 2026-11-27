@@ -17,6 +17,7 @@
 | 前提・結果・次の操作の関係 | [設計思想と判断契約](architecture.md) |
 | モバイル版で判断を持つ箇所 | [モバイルアプリへの適用](mobile-app/architecture.md) · [3つの Core の判断契約と依存関係](mobile-app/core-contracts.md) |
 | 受理、完了、競合、外部操作の条件 | [Core の操作保証と実行規則](mobile-app/operation-execution.md) |
+| 操作ごとに宣言すること、競合の表、並行処理 | [操作の宣言と並行処理](operation-policy.md) |
 | 確認済みの値を使える条件と時点 | [判断済みの値が使える時点](mobile-app/contract-evidence.md) |
 | 同じ表示で操作券や実行先が変わる場合 | [画面操作の更新](mobile-app/ui-operation-updates.md) |
 | 業務と画面の流れ | [参加資格](mobile-app/qualification.md) · [予約の作成・照会・取消](mobile-app/screens.md#予約の作成照会取消) · [来場受付](mobile-app/check-in.md) · [画面と操作](mobile-app/screens.md) |
@@ -24,7 +25,7 @@
 
 ## 仕様変更の検証
 
-[検査の種類と変更課題 A〜G](verification.md) · [detekt の運用ルール](detekt-rules.md) · [診断とテストの記録](mobile-app/verification-results.md)
+[保証の持ち主とテストで確かめる項目](verification.md#保証の持ち主を決める) · [仕様の変更から質問を作る](spec-change-guidance.md) · [検査の種類と変更課題 A〜G](verification.md) · [detekt の運用ルール](detekt-rules.md) · [診断とテストの記録](mobile-app/verification-results.md)
 
 | 変更実験 | 検知点を図で読む |
 | --- | --- |

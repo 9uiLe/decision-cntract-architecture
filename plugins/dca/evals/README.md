@@ -4,7 +4,7 @@ dca が意図した場面で働き、過剰に適用せず、検証の欠落を�
 
 ## ケースの種類
 
-`cases/` に 19 件のケース（E01 から E19）があります。各ケースは JSON で、次の項目を持ちます。
+`cases/` に 21 件のケース（E01 から E21）があります。各ケースは JSON で、次の項目を持ちます。
 
 | 項目 | 内容 |
 | --- | --- |
@@ -30,7 +30,7 @@ python3 scripts/dca_overview.py check
 python3 -m unittest discover -s tests -t tests
 ```
 
-`dca_package.py check` は、名称と版の一致、8 Skill の登録、起動方針の一致、リンク、同梱思想の追従、評価ケースの網羅、構成図の検査をまとめて行います。`deterministic` のケースは、`checks` のテストが存在することも確認します。
+`dca_package.py check` は、名称と版の一致、10 Skill の登録、起動方針の一致、リンク、同梱思想の追従、評価ケースの網羅、構成図の検査をまとめて行います。`deterministic` のケースは、`checks` のテストが存在することも確認します。
 
 ## host で実行する
 

@@ -1,0 +1,7 @@
+interface:
+  display_name: "DCA model"
+  short_description: "状態図と規則から、新しい業務フローの判断契約を導く"
+  default_prompt: "$dca:model この新しい機能の状態図と規則を作って、判断契約の案を導いて"
+
+policy:
+  allow_implicit_invocation: false

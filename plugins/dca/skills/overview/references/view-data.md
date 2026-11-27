@@ -6,7 +6,7 @@ overview が、dca の実際の登録情報から根拠付きの構成図を作�
 
 図は、dca 自体の構成と、Skill 同士の関係を表す。導入先のコードは読まない。導入先のアーキテクチャ図や調査結果は作らない。
 
-Skill のノードは、実際の登録集合から取り出す。初期の設計では `guide`、`overview`、`map`、`scan`、`interview`、`refactor`、`lint`、`principles` の 8 件で、`overview` 自身を含む。図にだけある Skill と、登録済みなのに図にない Skill を許さない。
+Skill のノードは、実際の登録集合から取り出す。現在の構成では `guide`、`overview`、`map`、`scan`、`interview`、`refactor`、`change`、`model`、`lint`、`principles` の 10 件で、`overview` 自身を含む。図にだけある Skill と、登録済みなのに図にない Skill を許さない。
 
 共通資料、同梱思想、Claude Code と Codex CLI、生成する成果物も表示する。これらは Skill のノードと種類を分け、Skill の件数に含めない。成果物には保存先の区分を付け、Plugin の保守成果物と、導入先の記録を区別する。
 

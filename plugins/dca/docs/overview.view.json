@@ -3,6 +3,62 @@
     {
       "evidence": [
         {
+          "path": "skills/change/SKILL.md",
+          "section": "読む資料"
+        }
+      ],
+      "from": "skill:change",
+      "id": "参照:skill:change>reference:skills/principles/references/common/information-model.md",
+      "kind": "参照",
+      "label": "読む資料",
+      "order": 0,
+      "to": "reference:skills/principles/references/common/information-model.md"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/change/SKILL.md",
+          "section": "読む資料"
+        }
+      ],
+      "from": "skill:change",
+      "id": "参照:skill:change>reference:skills/principles/references/common/record-storage.md",
+      "kind": "参照",
+      "label": "読む資料",
+      "order": 2,
+      "to": "reference:skills/principles/references/common/record-storage.md"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/change/SKILL.md",
+          "section": "読む資料"
+        }
+      ],
+      "from": "skill:change",
+      "id": "参照:skill:change>reference:skills/principles/references/common/verification.md",
+      "kind": "参照",
+      "label": "読む資料",
+      "order": 1,
+      "to": "reference:skills/principles/references/common/verification.md"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/change/SKILL.md",
+          "section": "読む資料"
+        }
+      ],
+      "from": "skill:change",
+      "id": "参照:skill:change>reference:skills/principles/references/index.md",
+      "kind": "参照",
+      "label": "読む資料",
+      "order": 3,
+      "to": "reference:skills/principles/references/index.md"
+    },
+    {
+      "evidence": [
+        {
           "path": "skills/guide/SKILL.md",
           "section": "読む資料"
         }
@@ -149,6 +205,48 @@
       ],
       "from": "skill:map",
       "id": "参照:skill:map>reference:skills/principles/references/index.md",
+      "kind": "参照",
+      "label": "読む資料",
+      "order": 2,
+      "to": "reference:skills/principles/references/index.md"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/model/SKILL.md",
+          "section": "読む資料"
+        }
+      ],
+      "from": "skill:model",
+      "id": "参照:skill:model>reference:skills/principles/references/common/information-model.md",
+      "kind": "参照",
+      "label": "読む資料",
+      "order": 0,
+      "to": "reference:skills/principles/references/common/information-model.md"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/model/SKILL.md",
+          "section": "読む資料"
+        }
+      ],
+      "from": "skill:model",
+      "id": "参照:skill:model>reference:skills/principles/references/common/record-storage.md",
+      "kind": "参照",
+      "label": "読む資料",
+      "order": 1,
+      "to": "reference:skills/principles/references/common/record-storage.md"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/model/SKILL.md",
+          "section": "読む資料"
+        }
+      ],
+      "from": "skill:model",
+      "id": "参照:skill:model>reference:skills/principles/references/index.md",
       "kind": "参照",
       "label": "読む資料",
       "order": 2,
@@ -339,6 +437,34 @@
     {
       "evidence": [
         {
+          "path": "skills/change/SKILL.md",
+          "section": "他の Skill との関係"
+        }
+      ],
+      "from": "skill:change",
+      "id": "引き継ぎ:skill:change>skill:interview",
+      "kind": "引き継ぎ",
+      "label": "依頼者に答えてもらう質問を渡す",
+      "order": 0,
+      "to": "skill:interview"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/change/SKILL.md",
+          "section": "他の Skill との関係"
+        }
+      ],
+      "from": "skill:change",
+      "id": "引き継ぎ:skill:change>skill:refactor",
+      "kind": "引き継ぎ",
+      "label": "答えから作ったテストの例と、変更する箇所を渡す",
+      "order": 1,
+      "to": "skill:refactor"
+    },
+    {
+      "evidence": [
+        {
           "path": "skills/interview/SKILL.md",
           "section": "他の Skill との関係"
         }
@@ -377,6 +503,34 @@
       "label": "追跡できない関係を、調べる対象として渡す",
       "order": 0,
       "to": "skill:scan"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/model/SKILL.md",
+          "section": "他の Skill との関係"
+        }
+      ],
+      "from": "skill:model",
+      "id": "引き継ぎ:skill:model>skill:interview",
+      "kind": "引き継ぎ",
+      "label": "規則と競合の表のマスについて、利用者が決める質問を渡す",
+      "order": 0,
+      "to": "skill:interview"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/refactor/SKILL.md",
+          "section": "他の Skill との関係"
+        }
+      ],
+      "from": "skill:refactor",
+      "id": "引き継ぎ:skill:refactor>skill:change",
+      "kind": "引き継ぎ",
+      "label": "移行中に分かった仕様の変更の論点を渡す",
+      "order": 1,
+      "to": "skill:change"
     },
     {
       "evidence": [
@@ -442,6 +596,20 @@
         }
       ],
       "from": "skill:guide",
+      "id": "案内:skill:guide>skill:change",
+      "kind": "案内",
+      "label": "仕様の変更で決めることを質問にしたいとき",
+      "order": 4,
+      "to": "skill:change"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/guide/SKILL.md",
+          "section": "他の Skill との関係"
+        }
+      ],
+      "from": "skill:guide",
       "id": "案内:skill:guide>skill:interview",
       "kind": "案内",
       "label": "方針や仕様の未決事項を解消したいとき",
@@ -459,7 +627,7 @@
       "id": "案内:skill:guide>skill:lint",
       "kind": "案内",
       "label": "機械で検査できるルールを提案してほしいとき",
-      "order": 4,
+      "order": 6,
       "to": "skill:lint"
     },
     {
@@ -484,10 +652,24 @@
         }
       ],
       "from": "skill:guide",
+      "id": "案内:skill:guide>skill:model",
+      "kind": "案内",
+      "label": "新しい業務フローの契約を状態図から導きたいとき",
+      "order": 5,
+      "to": "skill:model"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/guide/SKILL.md",
+          "section": "他の Skill との関係"
+        }
+      ],
+      "from": "skill:guide",
       "id": "案内:skill:guide>skill:overview",
       "kind": "案内",
       "label": "dca 自体の構成と、成果物の関係を確認したいとき",
-      "order": 6,
+      "order": 8,
       "to": "skill:overview"
     },
     {
@@ -501,7 +683,7 @@
       "id": "案内:skill:guide>skill:principles",
       "kind": "案内",
       "label": "原則と、必須と任意の区別を確認したいとき",
-      "order": 5,
+      "order": 7,
       "to": "skill:principles"
     },
     {
@@ -535,6 +717,20 @@
     {
       "evidence": [
         {
+          "path": "skills/change/SKILL.md",
+          "section": "他の Skill との関係"
+        }
+      ],
+      "from": "skill:change",
+      "id": "生成:skill:change>artifact:external-record",
+      "kind": "生成",
+      "label": "論点の分類、質問、答え、未決の論点",
+      "order": 2,
+      "to": "artifact:external-record"
+    },
+    {
+      "evidence": [
+        {
           "path": "skills/interview/SKILL.md",
           "section": "他の Skill との関係"
         }
@@ -558,6 +754,20 @@
       "kind": "生成",
       "label": "判断と保証の対応表、根拠の一覧、未確認の事項",
       "order": 2,
+      "to": "artifact:external-record"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/model/SKILL.md",
+          "section": "他の Skill との関係"
+        }
+      ],
+      "from": "skill:model",
+      "id": "生成:skill:model>artifact:external-record",
+      "kind": "生成",
+      "label": "状態図、規則、契約の案、未決の事項",
+      "order": 1,
       "to": "artifact:external-record"
     },
     {
@@ -599,7 +809,7 @@
       "id": "生成:skill:refactor>artifact:external-record",
       "kind": "生成",
       "label": "適用判断、計画、検証結果、進捗",
-      "order": 1,
+      "order": 2,
       "to": "artifact:external-record"
     },
     {
@@ -621,15 +831,23 @@
   "inputs": [
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "2f0df5cda0600ce8ea5871573213fb150aec6cf380b949b83f56d4dd83a1b5f2"
+      "sha256": "5fa0f4af5c47ea92f645108a38ec9abb30d0b204ec9b8d9062cbebed837ef7b8"
     },
     {
       "path": "plugin.json",
-      "sha256": "c7c1fd2fc0abe4eb0d786985aed5198e39788fbee8a12e371719bbde51a526b5"
+      "sha256": "739da64c6d6b7eb8ab4596c09fc5f2fc86eb949cdbcc2a3b957da0b4f5fa3501"
+    },
+    {
+      "path": "skills/change/SKILL.md",
+      "sha256": "ff9dbf07a6bd03ca59ed3a67af04945368809ab233b0477d7cd29ee31307cf9e"
+    },
+    {
+      "path": "skills/change/agents/openai.yaml",
+      "sha256": "9568fb179ccd78dc56e6c0abbc7a5415d41b92ce9d747603b706ca2023bb5cf8"
     },
     {
       "path": "skills/guide/SKILL.md",
-      "sha256": "ae18ce1f308633e5f0cd74865788e62645906986ea59ebc8769209c8c77ed0b5"
+      "sha256": "5e1385295c65483185164360f4752cecdf7ef2e17b2a33746a6e912e5098f692"
     },
     {
       "path": "skills/guide/agents/openai.yaml",
@@ -645,7 +863,7 @@
     },
     {
       "path": "skills/lint/SKILL.md",
-      "sha256": "40a6bef5811cd268fb63a09cfd80e5111cbd7b086d1ea8ac6c19ea90f867be76"
+      "sha256": "cda4318e1e59bd65e730457bb02fcd988d50ac7368bb4a0bd3284f70975348a2"
     },
     {
       "path": "skills/lint/agents/openai.yaml",
@@ -660,8 +878,16 @@
       "sha256": "d2102b996909dbb8d9ba0f860746fffcb11335eebad5ff9ae5dc00a948fd989d"
     },
     {
+      "path": "skills/model/SKILL.md",
+      "sha256": "e57aeb88864bfbc3d4e097d98985736811404cb4663d006b9709558563e4d489"
+    },
+    {
+      "path": "skills/model/agents/openai.yaml",
+      "sha256": "6f209c2351a4ba7c67fb72e1c38e1042519cab5a05a63d1774044521f6751e37"
+    },
+    {
       "path": "skills/overview/SKILL.md",
-      "sha256": "167f21e1f936541403fe9ca53965432d54e541d47296adafd133f685cfa5331a"
+      "sha256": "669eedf85e65fa18153323710398574b69cd9745c0720f093e1e865aa5312c28"
     },
     {
       "path": "skills/overview/agents/openai.yaml",
@@ -669,7 +895,7 @@
     },
     {
       "path": "skills/overview/references/view-data.md",
-      "sha256": "e2384d5c149f212c1a080a15b517cbda6bbb7d354c13dac9a4f93eb504ed2618"
+      "sha256": "40a11c19ff1aa82a306a7cc4062c8a1fa3bbb4c2799eb2fd48008eca2bbdfe6a"
     },
     {
       "path": "skills/principles/SKILL.md",
@@ -681,7 +907,7 @@
     },
     {
       "path": "skills/principles/references/common/information-model.md",
-      "sha256": "ba4c0f9f0a628841f26d11689622b2142cd3a4bded9cff4f038a6f3b2fdaf5e7"
+      "sha256": "a77a4b5ff7ec15dac4a9683fd4dbfb83e6afaa816505aa433e6c75190b9035bd"
     },
     {
       "path": "skills/principles/references/common/migration-workflow.md",
@@ -689,23 +915,23 @@
     },
     {
       "path": "skills/principles/references/common/record-storage.md",
-      "sha256": "18e92eecf89720e0d6da69c5c5c8512979a802a70df42bd88a3cf58aa7669855"
+      "sha256": "42fd999999e68bbadebeeb8eba6992c20f3f2bdc0c87d642a00a27693048ad9c"
     },
     {
       "path": "skills/principles/references/common/verification.md",
-      "sha256": "38f99ebbc969788680780a418b5cab76ad541d04440a5dfa0c054909829752d0"
+      "sha256": "44336b34ff56c2399a2b3578169776fe1c0455b92755d271e603c4715fec52b0"
     },
     {
       "path": "skills/principles/references/dca/SOURCES.json",
-      "sha256": "bcaae031fdb0eb1045b1f73697cb1e067016161bcac23a965aedbbab34d4b152"
+      "sha256": "77986526b333924a3feb3beff5d97e3f62f640328fd07c9b5c4b0e31b9fa6914"
     },
     {
       "path": "skills/principles/references/index.md",
-      "sha256": "928230b4b990f43205d6f06cb8d1c05b1977ad18cda102a24b3ccfe7dfd60592"
+      "sha256": "a510bf55eb9d52af12ea15067bcff2bfdef364a9ff1d939220c50425aef4f12c"
     },
     {
       "path": "skills/refactor/SKILL.md",
-      "sha256": "a6bfd488bb3e8cf8f8bdc222a7fd3646ab49b7bae976e3da508de8efb11ed26e"
+      "sha256": "050e28ac66a906417f317e6053fce0f6c7c4b32ec2dc58d99dc13b0218eea626"
     },
     {
       "path": "skills/refactor/agents/openai.yaml",
@@ -713,7 +939,7 @@
     },
     {
       "path": "skills/scan/SKILL.md",
-      "sha256": "eefc41ef52a9aa3200cc497f3a623bcd951fab616397a78445da7b9493adee0b"
+      "sha256": "263b057068101ec1ef91a7679cd07756fa80d2d4a9c77bd5bfb24832ca24d94e"
     },
     {
       "path": "skills/scan/agents/openai.yaml",
@@ -794,7 +1020,7 @@
       "id": "plugin:dca",
       "kind": "plugin",
       "label": "dca",
-      "summary": "既存プロジェクトの一つの業務フローを、判断契約(DCA)の観点で調査・合意・段階移行するための Skill 群"
+      "summary": "業務フローを判断契約(DCA)の観点で調査・合意・段階移行し、仕様の変更と新しい業務フローの設計を案内する Skill 群"
     },
     {
       "evidence": [
@@ -818,7 +1044,7 @@
       "id": "reference:skills/principles/references/common/information-model.md",
       "kind": "reference",
       "label": "情報モデル",
-      "summary": "map、scan、interview、refactor が、調査結果・仕様・判断・検証結果を同じ分類で扱うための共通資料。出典の記号（S01 など）は 同梱思想の索引 で引く。"
+      "summary": "map、scan、interview、refactor、change、model が、調査結果・仕様・判断・検証結果を同じ分類で扱うための共通資料。出典の記号（S01 など）は 同梱思想の索引 で引く。"
     },
     {
       "evidence": [
@@ -842,7 +1068,7 @@
       "id": "reference:skills/principles/references/common/record-storage.md",
       "kind": "reference",
       "label": "外部記録",
-      "summary": "調査、合意、移行の進捗、検証結果を、対象リポジトリに書き込まずに保存し、別の会話から再開するための共通資料。map、scan、interview、refactor が記録を読み書きするときに、この資料を直接読む。"
+      "summary": "調査、合意、移行の進捗、検証結果を、対象リポジトリに書き込まずに保存し、別の会話から再開するための共通資料。map、scan、interview、refactor、change、model が記録を読み書きするときに、この資料を直接読む。"
     },
     {
       "evidence": [
@@ -854,10 +1080,10 @@
       "id": "reference:skills/principles/references/common/verification.md",
       "kind": "reference",
       "label": "検証",
-      "summary": "移行で主張する保証を、既存の挙動、型、Lint、実行時の条件、仕様変更への追従に分けて検証するための共通資料。refactor と lint が主に使い、scan は検証不足を判定するときに読む。"
+      "summary": "移行で主張する保証を、既存の挙動、型、Lint、実行時の条件、仕様変更への追従に分けて検証するための共通資料。refactor、change、lint が主に使い、scan は検証不足を判定するときに読む。"
     },
     {
-      "bundled_files": 7,
+      "bundled_files": 9,
       "evidence": [
         {
           "path": "skills/principles/references/index.md",
@@ -868,6 +1094,19 @@
       "kind": "reference",
       "label": "同梱思想の索引",
       "summary": "dca に同梱する DCA の思想と、各 Skill が共通で読む資料の所在を示す。作業に必要な行だけを読む。全資料を通して読まない。"
+    },
+    {
+      "evidence": [
+        {
+          "path": "skills/change/SKILL.md",
+          "section": "change"
+        }
+      ],
+      "id": "skill:change",
+      "invocation": "manual",
+      "kind": "skill",
+      "label": "change",
+      "summary": "仕様の変更の依頼を、壊れる場所から作った質問に変える。"
     },
     {
       "evidence": [
@@ -924,6 +1163,19 @@
     {
       "evidence": [
         {
+          "path": "skills/model/SKILL.md",
+          "section": "model"
+        }
+      ],
+      "id": "skill:model",
+      "invocation": "manual",
+      "kind": "skill",
+      "label": "model",
+      "summary": "状態図から、新しい業務フローの判断契約を導く。"
+    },
+    {
+      "evidence": [
+        {
           "path": "skills/overview/SKILL.md",
           "section": "overview"
         }
@@ -976,14 +1228,16 @@
   ],
   "plugin": {
     "name": "dca",
-    "version": "0.1.1"
+    "version": "0.2.0"
   },
   "registration": {
     "skills": [
+      "change",
       "guide",
       "interview",
       "lint",
       "map",
+      "model",
       "overview",
       "principles",
       "refactor",

@@ -8,10 +8,10 @@ dca に同梱する DCA の思想と、各 Skill が共通で読む資料の所�
 
 | ファイル | 扱うこと | 主に読む Skill |
 | --- | --- | --- |
-| [common/information-model.md](common/information-model.md) | 情報の分類、調査と合意の単位、指摘の種類、結果の形式 | map、scan、interview、refactor |
-| [common/record-storage.md](common/record-storage.md) | 外部記録の保存、識別、ソースの識別、再開 | map、scan、interview、refactor、guide |
+| [common/information-model.md](common/information-model.md) | 情報の分類、調査と合意の単位、指摘の種類、結果の形式 | map、scan、interview、refactor、change、model |
+| [common/record-storage.md](common/record-storage.md) | 外部記録の保存、識別、ソースの識別、再開 | map、scan、interview、refactor、change、model、guide |
 | [common/migration-workflow.md](common/migration-workflow.md) | 段階移行、作業の種類の分離、新旧の併存 | refactor、interview |
-| [common/verification.md](common/verification.md) | 保証ごとの検証、結果の記録、完了条件 | refactor、lint、scan |
+| [common/verification.md](common/verification.md) | 保証の持ち主、保証ごとの検証、結果の記録、完了条件 | refactor、change、lint、scan |
 
 ## 同梱思想
 
@@ -26,6 +26,8 @@ dca に同梱する DCA の思想と、各 Skill が共通で読む資料の所�
 | 業務仕様の変更で正当な依存が変わる例 | dca/experiments/i-check-in-qualification.md | S05 | docs/experiments/i-check-in-qualification.md |
 | 値が表す事実、対象、観測の時点、鮮度の限界 | dca/mobile-app/contract-evidence.md | S06 | docs/mobile-app/contract-evidence.md |
 | モバイル版の操作ごとの受理、完了、競合、外部保証 | dca/mobile-app/operation-execution.md | S07 | docs/mobile-app/operation-execution.md |
+| 操作ごとの宣言、競合の表と方針、並行処理の照合、プラットフォームの host の規則 | dca/operation-policy.md | S08 | docs/operation-policy.md |
+| 仕様の変更から質問を作る手順、状態図から契約を導く手順 | dca/spec-change-guidance.md | S09 | docs/spec-change-guidance.md |
 
 複写したファイルと複写元の内容 hash の対応は、[dca/SOURCES.json](dca/SOURCES.json) に記録する。元の文書を変えたときは、複写と対応表を同じ変更で更新する。
 
@@ -40,10 +42,13 @@ dca に同梱する DCA の思想と、各 Skill が共通で読む資料の所�
 | 必須 | 仕様変更のときに再判断する利用側を定める |
 | 必須 | 型検査が働くと説明するときは、通常の利用側と同じコンパイル境界で、正例と負例を確かめる |
 | 必須 | 対象や時刻が一致するか、外部操作が重複しないかは、状態と操作を所有する Core が実行時に判断する |
+| 必須 | 仕様の主張ごとに、主に保証する検査（保証の持ち主）を一つ定める。出典は S02 |
+| 必須 | Core の操作ごとに、券の要否、競合の範囲、競合したときの方針、中断の扱い、寿命を定める。出典は S08 |
 | 非同期操作の制約 | 受理、完了、外部操作の成否を区別する。競合範囲、結果を反映する条件、外部サービスが担う保証を定める |
 | 更新境界の制約 | 操作を持つ入力の更新を省く場合に、表示と操作の差を保つ。古いイベントは保持していた券を Core へ渡す |
 | 任意 | 実際に判断を委ねるときに Handler を使う |
 | 任意 | 独立した判断だけを小さな純粋関数に分ける |
+| 任意 | 規則を乱数の操作列で確かめる。mutant で、どのテストも失敗しない照合を探す |
 | 任意 | 宣言から決まる接続が増えたときに、コード生成を選ぶ。生成した接続に、業務判断を補う既定の動作を持たせない |
 | 発展 | Session Types や依存型は、より多くの前提を型で表す発展的な選択肢である |
 

@@ -1,6 +1,6 @@
 # 情報モデル
 
-map、scan、interview、refactor が、調査結果・仕様・判断・検証結果を同じ分類で扱うための共通資料。出典の記号（S01 など）は [同梱思想の索引](../index.md) で引く。
+map、scan、interview、refactor、change、model が、調査結果・仕様・判断・検証結果を同じ分類で扱うための共通資料。出典の記号（S01 など）は [同梱思想の索引](../index.md) で引く。
 
 ## 情報の分類
 

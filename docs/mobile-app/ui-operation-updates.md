@@ -81,6 +81,6 @@ sh Tools/ui-click.sh negative --device '<UDID>'
 
 ## dca Plugin への反映
 
-Plugin 0.1.1 は、設計と検証の文書を出典とハッシュ付きで同梱します。`map` と `scan` は表示からクリックまでの経路を追い、`interview` は画面状態の寿命と実行先に未決事項があるときに確認します。`refactor` は画面を実際に操作して検証する段階を計画し、`lint` は対象境界に絞って正例、負例と限界を示します。`guide` は SwiftUI の更新について原則、調査、検査提案へ案内します。E19 は両 UI の問題例を調べるモデル評価で、評価自体は未実施です。 [E19](../../plugins/dca/evals/cases/E19-ui-operation-update.json)
+Plugin は設計と検証の文書を出典とハッシュ付きで同梱します。`map` と `scan` は表示からクリックまでの経路を追い、`interview` は画面状態の寿命と実行先に未決事項があるときに確認します。`refactor` は画面を実際に操作して検証する段階を計画し、`lint` は対象境界に絞って正例、負例と限界を示します。`guide` は SwiftUI の更新について原則、調査、検査提案へ案内します。E19 は両 UI の問題例を調べるモデル評価で、評価自体は未実施です。 [E19](../../plugins/dca/evals/cases/E19-ui-operation-update.json)
 
 変更は既存 Skill の判断と手順に収まるため、Skill の登録・起動方針・ホスト別の案内文・外部記録の形式には既存の構成を使います。両ホストの manifest と marketplace に同じバージョンを設定し、登録情報から構成図を再生成しました。 [Plugin の構成図](../../plugins/dca/docs/overview.svg)

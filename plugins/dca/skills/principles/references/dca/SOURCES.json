@@ -5,12 +5,12 @@
     {
       "copy": "architecture.md",
       "source": "docs/architecture.md",
-      "sha256": "66b7c40d0265b6d3b3032c7b06a901db70d005ee5c844cd7f030af621731e6f7"
+      "sha256": "31e882f6a8a737b985fe81a656278b8fb1b633f3ea040f79c8aab70949ff5b20"
     },
     {
       "copy": "verification.md",
       "source": "docs/verification.md",
-      "sha256": "47e431658065de7c6269b1f2e6a606393dcf9ada985d3c8aa62f4dda509589e5"
+      "sha256": "fe882e624cca3f32c90b3763b59a156c6ff9a86e840d6de7e641613e90d3bf08"
     },
     {
       "copy": "detekt-rules.md",
@@ -35,7 +35,17 @@
     {
       "copy": "mobile-app/operation-execution.md",
       "source": "docs/mobile-app/operation-execution.md",
-      "sha256": "29243bc119beb92720ad0b23b8c8a3768b4ac0c67315f638788610ed36004457"
+      "sha256": "a2746f8b46fbff6eef89ce6eb107746e388984d15bbd2fd48505c851b24012b7"
+    },
+    {
+      "copy": "operation-policy.md",
+      "source": "docs/operation-policy.md",
+      "sha256": "281177c17664defff1ee3915108a0141986e544195666c6f5c59723d8e9cf9ef"
+    },
+    {
+      "copy": "spec-change-guidance.md",
+      "source": "docs/spec-change-guidance.md",
+      "sha256": "f5da662a8c8c6db3624c5c10ff67187210474f189d969c0088298d9d04d4e701"
     }
   ]
 }

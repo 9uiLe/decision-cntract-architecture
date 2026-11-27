@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "dca",
-  "version": "0.1.1",
-  "description": "既存プロジェクトの一つの業務フローを、判断契約(DCA)の観点で調査・合意・段階移行するための Skill 群",
+  "version": "0.2.0",
+  "description": "業務フローを判断契約(DCA)の観点で調査・合意・段階移行し、仕様の変更と新しい業務フローの設計を案内する Skill 群",
   "author": {
     "name": "9uiLe",
     "url": "https://github.com/9uiLe"
@@ -20,8 +20,8 @@
     "com.openai": {
       "interface": {
         "displayName": "DCA",
-        "shortDescription": "業務フローを判断契約で調査し、段階移行する",
-        "longDescription": "既存プロジェクトの一つの業務フローについて、判断と保証の所在の整理、問題の調査、未決事項の合意、段階移行、Lint の提案を行う。調査と合意の記録は対象リポジトリの外に保存する。",
+        "shortDescription": "業務フローを判断契約で調査し、段階移行し、仕様の変更と新しい設計を案内する",
+        "longDescription": "既存プロジェクトの一つの業務フローについて、判断と保証の所在の整理、問題の調査、未決事項の合意、段階移行、Lint の提案を行う。DCA を適用したフローの仕様の変更では、壊れる場所から依頼者への質問を作る。新しい業務フローでは、状態図と規則から判断契約を導く。調査と合意の記録は対象リポジトリの外に保存する。",
         "developerName": "9uiLe",
         "category": "Developer Tools",
         "capabilities": [
