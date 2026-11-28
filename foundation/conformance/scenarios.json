@@ -566,5 +566,53 @@
         ]
       }
     ]
+  },
+  {
+    "name": "券を消費して新しい券を保持する：消費した券はもう使えず、失効した券は消費できない",
+    "policies": {
+      "H>H": "RejectNew",
+      "H>G": "Both",
+      "G>G": "RejectNew",
+      "G>H": "RejectNew",
+      "H>A": "PreferNew",
+      "G>A": "Both",
+      "A>A": "RejectNew",
+      "A>H": "RejectNew",
+      "A>G": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release",
+      "H": "Release",
+      "G": "Release"
+    },
+    "steps": [
+      {
+        "keep": "h1",
+        "kind": "H",
+        "expect": "accepted"
+      },
+      {
+        "keep": "g1",
+        "kind": "G",
+        "consumes": "h1",
+        "expect": "accepted"
+      },
+      {
+        "keep": "g2",
+        "kind": "G",
+        "consumes": "h1",
+        "expect": "stale"
+      },
+      {
+        "keep": "h2",
+        "kind": "H",
+        "expect": "busy"
+      },
+      {
+        "start": "a1",
+        "kind": "A",
+        "expect": "accepted"
+      }
+    ]
   }
 ]

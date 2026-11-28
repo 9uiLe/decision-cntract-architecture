@@ -85,7 +85,7 @@ public enum Decision<S: Sendable, K: Hashable & Sendable, R: Sendable, E: Sendab
         consumes: Hold? = nil,
         run: @Sendable (Running<S>) async throws -> R
     )
-    case keep(kind: K, accepted: (Hold) -> S, result: (Hold) -> R)
+    case keep(kind: K, accepted: (Hold) -> S, result: (Hold) -> R, consumes: Hold? = nil)
 }
 
 public final class Running<S: Sendable>: Sendable {

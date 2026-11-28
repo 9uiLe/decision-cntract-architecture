@@ -99,14 +99,10 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable, E: Sendable>
             case let .start(startKind, startKey, _, _, consumes, _):
                 kind = startKind
                 key = startKey
-                if let consumes {
-                    guard let index = inner.entries.firstIndex(where: { $0.hold === consumes }),
-                          !inner.revoked.contains(ObjectIdentifier(consumes))
-                    else { return .finished(.refused(.stale)) }
-                    inner.entries.remove(at: index)
-                }
-            case let .keep(keepKind, _, _):
+                guard consume(consumes, from: &inner) else { return .finished(.refused(.stale)) }
+            case let .keep(keepKind, _, _, consumes):
                 kind = keepKind
+                guard consume(consumes, from: &inner) else { return .finished(.refused(.stale)) }
             }
             for held in inner.entries {
                 switch policyOf(held.kind, kind) {
@@ -134,7 +130,7 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable, E: Sendable>
             switch decision {
             case let .reject(reason, _):
                 return .finished(.rejected(reason))
-            case let .keep(keepKind, accepted, result):
+            case let .keep(keepKind, accepted, result, _):
                 let hold = Hold()
                 inner.entries.append(Entry(kind: keepKind, key: nil, result: nil, hold: hold))
                 inner.state = accepted(hold)
@@ -221,6 +217,15 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable, E: Sendable>
             }
         }
         return .queued(result)
+    }
+
+    private func consume(_ hold: Hold?, from inner: inout Inner) -> Bool {
+        guard let hold else { return true }
+        guard let index = inner.entries.firstIndex(where: { $0.hold === hold }),
+              !inner.revoked.contains(ObjectIdentifier(hold))
+        else { return false }
+        inner.entries.remove(at: index)
+        return true
     }
 
     private func conclude(_ entry: Entry, _ next: @Sendable (S) -> S) -> Bool {

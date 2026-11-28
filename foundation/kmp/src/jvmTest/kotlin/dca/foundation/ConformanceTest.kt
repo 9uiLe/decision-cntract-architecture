@@ -96,8 +96,10 @@ class ConformanceTest {
                 )
             }
 
-        private fun keep(id: String, kind: String) = coordinator.transact { log ->
-            Decision.Keep<List<String>, String, Hold, String>(kind, accepted = { hold -> holds[id] = hold; log }, result = { it })
+        private fun keep(id: String, kind: String, consumes: Hold? = null) = coordinator.transact { log ->
+            Decision.Keep<List<String>, String, Hold, String>(
+                kind, accepted = { hold -> holds[id] = hold; log }, result = { it }, consumes = consumes,
+            )
         }
 
         private suspend fun step(step: JsonObject) {
@@ -116,7 +118,11 @@ class ConformanceTest {
                     assertEquals(step.text("expect"), admission.label(), "start $id")
                     admission.completion()?.let { completions[id] = it }
                 }
-                "keep" in step -> assertEquals(step.text("expect"), keep(step.text("keep"), step.text("kind")).label(), "keep")
+                "keep" in step -> assertEquals(
+                    step.text("expect"),
+                    keep(step.text("keep"), step.text("kind"), step.textOrNull("consumes")?.let(holds::getValue)).label(),
+                    "keep ${step.text("keep")}",
+                )
                 "release" in step -> gates.getValue(step.text("release")).complete(Unit)
                 "release_after" in step -> afterGates.getValue(step.text("release_after")).complete(Unit)
                 "end_scope" in step -> scope.cancel()

@@ -154,10 +154,10 @@ final class Harness: @unchecked Sendable {
         }
     }
 
-    private func keep(_ id: String, kind: String) -> Admission<Hold, String> {
+    private func keep(_ id: String, kind: String, consumes: Hold? = nil) -> Admission<Hold, String> {
         let holds = holds
         return coordinator.transact { log in
-            .keep(kind: kind, accepted: { hold in holds.withLock { $0[id] = hold }; return log }, result: { $0 })
+            .keep(kind: kind, accepted: { hold in holds.withLock { $0[id] = hold }; return log }, result: { $0 }, consumes: consumes)
         }
     }
 
@@ -176,7 +176,8 @@ final class Harness: @unchecked Sendable {
             try check(step["expect"] as? String, label(admission), "start \(id)")
             if let result = admission.result { results[id] = result }
         } else if let id = step["keep"] as? String {
-            try check(step["expect"] as? String, label(keep(id, kind: step["kind"] as! String)), "keep \(id)")
+            let consumes = (step["consumes"] as? String).flatMap { name in holds.withLock { $0[name] } }
+            try check(step["expect"] as? String, label(keep(id, kind: step["kind"] as! String, consumes: consumes)), "keep \(id)")
         } else if let id = step["release_after"] as? String {
             afterGates[id]?.open()
         } else if let id = step["release"] as? String {

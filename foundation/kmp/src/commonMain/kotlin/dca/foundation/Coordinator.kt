@@ -76,7 +76,11 @@ class Coordinator<S, K : Any, E>(
                 setState(decision.change(mutableState.value))
                 return Admission.Rejected(decision.reason)
             }
-            val consumed = (decision as? Decision.Start)?.consumes
+            val consumed = when (decision) {
+                is Decision.Start -> decision.consumes
+                is Decision.Keep -> decision.consumes
+                is Decision.Reject -> null
+            }
             if (consumed != null) {
                 val entry = entries.firstOrNull { it.hold === consumed }
                 if (entry == null || consumed.revoked) return Admission.Refused(Refusal.Stale)

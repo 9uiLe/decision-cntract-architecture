@@ -44,6 +44,7 @@ sealed interface Decision<S, K, R, E> {
         val kind: K,
         val accepted: (Hold) -> S,
         val result: (Hold) -> R,
+        val consumes: Hold? = null,
     ) : Decision<S, K, R, E>
 }
 
