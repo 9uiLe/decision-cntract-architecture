@@ -11,7 +11,7 @@
 -            NewBookingRequirement.NotRequired -> Unit
 -        }
 -        if (current.draft.participants.isEmpty()) return@update current to ConfirmOutcome.EmptyParticipants
--        commit(current, ConfirmedDraft.Open.issue(workshop, current.draft.participants))
+-        commit(current, ConfirmedDraftProof.Open.issue(workshop, current.draft.participants))
 -    }
 -
      fun confirmQualified(): ConfirmOutcome = coordinator.update { current ->

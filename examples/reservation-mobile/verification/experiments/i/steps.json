@@ -6,9 +6,9 @@
     "adapter-simulator/src/commonTest",
     "verification/conformance/src/test/kotlin/example/reservation/conformance/ModuleBoundaryTest.kt",
     "verification/compile-contracts/src/test/fixtures/accept/LegitimateUsage.kt",
-    "verification/compile-contracts/src/test/fixtures/reject/ForgeCheckInTicket.kt",
+    "verification/compile-contracts/src/test/fixtures/reject/ForgeCheckInCapability.kt",
     "verification/conformance/src/main/kotlin/example/reservation/conformance/violations/CompositionViolations.kt",
-    "verification/compile-contracts/src/test/fixtures/reject/CheckInWithCurrentAdmission.kt",
+    "verification/compile-contracts/src/test/fixtures/reject/CheckInWithCurrentAdmissionProof.kt",
     "verification/compile-contracts/src/test/fixtures/reject/RawIdentifiersToCheckIn.kt",
     "verification/compile-contracts/src/test/fixtures/reject/ForgeEvidence.java"
   ],
@@ -37,7 +37,7 @@
       ],
       "diagnostics": [
         "e:\\ ui/src/commonMain/kotlin/example/reservation/ui/Messages\\.kt:95:45\\ \\[NO_ELSE_IN_WHEN\\].*",
-        "e:\\ ui/src/commonMain/kotlin/example/reservation/ui/ReservationViewModel\\.kt:74:111\\ \\[ARGUMENT_TYPE_MISMATCH\\].*"
+        "e:\\ ui/src/commonMain/kotlin/example/reservation/ui/ReservationViewModel\\.kt:74:116\\ \\[ARGUMENT_TYPE_MISMATCH\\].*"
       ]
     },
     {

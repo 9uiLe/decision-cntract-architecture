@@ -1,6 +1,6 @@
 {
   "changes": [
-    "core/eligibility-core/src/commonMain/kotlin/example/eligibility/core/Certificate.kt"
+    "core/eligibility-core/src/commonMain/kotlin/example/eligibility/core/EligibilityProof.kt"
   ],
   "steps": [
     {
@@ -17,7 +17,7 @@
       "gradle": [
         ":compile-contracts:test"
       ],
-      "unexpectedAcceptance": "ForgeEligibilityCertificate.kt"
+      "unexpectedAcceptance": "ForgeEligibilityProof.kt"
     }
   ]
 }

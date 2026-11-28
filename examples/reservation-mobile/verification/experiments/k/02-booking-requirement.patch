@@ -26,8 +26,8 @@
          val readiness = participants.map { it to readinessOf(eligibility.status(it, kind), it, kind) }
 @@ -308,7 +302,7 @@ class ReservationCore internal constructor(
  
-     // 再確認で返った証明書が、下書きの参加者と必要資格に過不足なく対応することを確かめる。
-     private fun List<EligibilityCertificate>.coverExactly(draft: ConfirmedDraft): Boolean {
+     // 再確認で返った資格の Proof が、下書きの参加者と必要資格に過不足なく対応することを確かめる。
+     private fun List<EligibilityProof>.coverExactly(draft: ConfirmedDraftProof): Boolean {
 -        val kind = (draft.workshop.requirement as? NewBookingRequirement.Required)?.kind
 +        val kind = draft.workshop.requirement.kind
          return size == draft.participants.size &&
@@ -61,16 +61,16 @@
      abstract val booking: Booking
 
 -    // 作成直前の再確認で資格を確かめる対象。資格を要さない下書きは空で、送信処理は下書きの種類を分岐しない。
-     internal abstract val certificates: List<EligibilityCertificate>
+     internal abstract val proofs: List<EligibilityProof>
 -
 -    @IssuedEvidence
 -    class Open private constructor(
 -        override val workshop: Workshop,
 -        participants: List<ParticipantId>,
--    ) : ConfirmedDraft() {
+-    ) : ConfirmedDraftProof() {
 -        override val participants: List<ParticipantId> = participants.frozen()
 -        override val booking: Booking get() = Booking(workshop, participants, BookedBasis.WithoutQualification)
--        internal override val certificates: List<EligibilityCertificate> get() = emptyList()
+-        internal override val proofs: List<EligibilityProof> get() = emptyList()
 -
 -        companion object {
 -            @JvmSynthetic
@@ -92,7 +92,7 @@
  }
 
 @@ -163,8 +162,6 @@
-     class Confirmed(val draft: ConfirmedDraft) : ConfirmOutcome
+     class Confirmed(val draft: ConfirmedDraftProof) : ConfirmOutcome
      data object NoWorkshop : ConfirmOutcome
      data object EmptyParticipants : ConfirmOutcome
 -    data object QualificationRequired : ConfirmOutcome

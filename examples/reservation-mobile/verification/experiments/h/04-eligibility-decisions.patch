@@ -1,7 +1,7 @@
 --- a/core/eligibility-core/src/commonMain/kotlin/example/eligibility/core/EligibilityCore.kt
 +++ b/core/eligibility-core/src/commonMain/kotlin/example/eligibility/core/EligibilityCore.kt
 @@ -75,6 +75,7 @@
-                     refreshed += EligibilityCertificate(certificate.participant, certificate.kind, decidedAt, observation.expiresAt)
+                     refreshed += EligibilityProof(proof.participant, proof.kind, decidedAt, observation.expiresAt)
                  }
                  QualificationObservation.NotHeld -> return Reverification.Failed(ReverificationFailure.NotHeld)
 +                QualificationObservation.Suspended -> return Reverification.Failed(ReverificationFailure.Suspended)

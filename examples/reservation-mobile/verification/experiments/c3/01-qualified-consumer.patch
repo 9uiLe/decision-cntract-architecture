@@ -4,7 +4,7 @@
 +package contracts.reject
 +
 +import example.checkin.core.CheckInCore
-+import example.reservation.core.ReservationAdmission
++import example.reservation.core.ReservationAdmissionProof
 +
-+fun checkInWithoutQualification(core: CheckInCore, admission: ReservationAdmission.Qualified) =
++fun checkInWithoutQualification(core: CheckInCore, admission: ReservationAdmissionProof.Qualified) =
 +    core.checkIn(admission) // VIOLATION [ARGUMENT_TYPE_MISMATCH]

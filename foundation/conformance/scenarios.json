@@ -130,7 +130,7 @@
     ]
   },
   {
-    "name": "新しい操作を優先：保持中の券を失効させ、その券は Stale になる",
+    "name": "新しい操作を優先：保持中の Capability を失効させ、その Capability は Stale になる",
     "policies": {
       "H>A": "PreferNew",
       "H>H": "RejectNew",
@@ -467,7 +467,7 @@
     }
   },
   {
-    "name": "並列：拒否なら、同時に券を保持しても受理されるのは一つだけ",
+    "name": "並列：拒否なら、同時に Capability を保持しても受理されるのは一つだけ",
     "policies": {
       "H>H": "RejectNew"
     },
@@ -568,7 +568,7 @@
     ]
   },
   {
-    "name": "券を消費して新しい券を保持する：消費した券はもう使えず、失効した券は消費できない",
+    "name": "Capability を消費して新しい Capability を保持する：消費した Capability はもう使えず、失効した Capability は消費できない",
     "policies": {
       "H>H": "RejectNew",
       "H>G": "Both",

@@ -19,8 +19,8 @@
      @Test
 -    fun `基準の来場受付 Core が参加資格の型を import する例を、禁止依存として検出する`() {
 +    fun `来場時の資格再確認に必要な Core 間の参照を許可する`() {
-         val source = "package example.checkin.core\nimport example.eligibility.core.EligibilityCertificate\nimport example.reservation.core.ReservationAdmission\n"
--        assertEquals(listOf("example.eligibility.core.EligibilityCertificate"), importViolations("checkin-core", source))
+         val source = "package example.checkin.core\nimport example.eligibility.core.EligibilityProof\nimport example.reservation.core.ReservationAdmissionProof\n"
+-        assertEquals(listOf("example.eligibility.core.EligibilityProof"), importViolations("checkin-core", source))
 +        assertTrue(importViolations("checkin-core", source).isEmpty())
          assertTrue(importViolations("reservation-core", source).isEmpty())
      }
@@ -36,29 +36,29 @@
 @@ -4,4 +4,5 @@
  import example.checkin.core.CheckInCore
  import example.checkin.core.ParticipantCheckIn
-+import example.eligibility.core.EligibilityCertificate
++import example.eligibility.core.EligibilityProof
  import example.eligibility.core.EligibilityOutcome
  import example.reservation.core.Acceptance
 @@ -18,5 +19,11 @@
  }
 
--fun checkInWithAdmission(core: CheckInCore, admission: ReservationAdmission): CheckInAcceptance = core.checkIn(admission)
-+fun checkInWithAdmission(core: CheckInCore, admission: ReservationAdmission.Open): CheckInAcceptance = core.checkIn(admission)
+-fun checkInWithAdmission(core: CheckInCore, admission: ReservationAdmissionProof): CheckInAcceptance = core.checkIn(admission)
++fun checkInWithAdmission(core: CheckInCore, admission: ReservationAdmissionProof.Open): CheckInAcceptance = core.checkIn(admission)
 +
 +fun checkInWithQualification(
 +    core: CheckInCore,
-+    admission: ReservationAdmission.Qualified,
-+    certificate: EligibilityCertificate,
-+): CheckInAcceptance = core.checkIn(admission, certificate)
++    admission: ReservationAdmissionProof.Qualified,
++    proof: EligibilityProof,
++): CheckInAcceptance = core.checkIn(admission, proof)
 
  fun describe(outcome: EligibilityOutcome): String = when (outcome) {
---- a/verification/compile-contracts/src/test/fixtures/reject/ForgeCheckInTicket.kt
-+++ b/verification/compile-contracts/src/test/fixtures/reject/ForgeCheckInTicket.kt
+--- a/verification/compile-contracts/src/test/fixtures/reject/ForgeCheckInCapability.kt
++++ b/verification/compile-contracts/src/test/fixtures/reject/ForgeCheckInCapability.kt
 @@ -5,3 +5,3 @@
- import example.reservation.core.ReservationAdmission
+ import example.reservation.core.ReservationAdmissionProof
 
--fun forge(admission: ReservationAdmission) = CheckInStatusTicket(CheckInAttemptId("a"), admission) // VIOLATION [INVISIBLE_REFERENCE]
-+fun forge(admission: ReservationAdmission) = CheckInStatusTicket(CheckInAttemptId("a"), admission, null) // VIOLATION [INVISIBLE_REFERENCE]
+-fun forge(admission: ReservationAdmissionProof) = LookUpCheckInCapability(CheckInAttemptId("a"), admission) // VIOLATION [INVISIBLE_REFERENCE]
++fun forge(admission: ReservationAdmissionProof) = LookUpCheckInCapability(CheckInAttemptId("a"), admission, null) // VIOLATION [INVISIBLE_REFERENCE]
 --- a/verification/conformance/src/main/kotlin/example/reservation/conformance/violations/CompositionViolations.kt
 +++ b/verification/conformance/src/main/kotlin/example/reservation/conformance/violations/CompositionViolations.kt
 @@ -36,9 +36,9 @@
@@ -73,36 +73,36 @@
 +        source, eligibility, checkInPort, { EpochMillis(0) }, scope, { example.checkin.core.CheckInAttemptId("x") }, 1.seconds,
      )
  }
---- a/verification/compile-contracts/src/test/fixtures/reject/CheckInWithCurrentAdmission.kt
-+++ b/verification/compile-contracts/src/test/fixtures/reject/CheckInWithCurrentAdmission.kt
+--- a/verification/compile-contracts/src/test/fixtures/reject/CheckInWithCurrentAdmissionProof.kt
++++ b/verification/compile-contracts/src/test/fixtures/reject/CheckInWithCurrentAdmissionProof.kt
 @@ -3,4 +3,6 @@
  import example.checkin.core.CheckInCore
-+import example.eligibility.core.EligibilityCertificate
--import example.reservation.core.CurrentAdmission
++import example.eligibility.core.EligibilityProof
+-import example.reservation.core.CurrentAdmissionProof
 -
-+import example.reservation.core.CurrentAdmission
++import example.reservation.core.CurrentAdmissionProof
 +
--fun checkIn(core: CheckInCore, current: CurrentAdmission) = core.checkIn(current) // VIOLATION [ARGUMENT_TYPE_MISMATCH]
-+fun checkIn(core: CheckInCore, current: CurrentAdmission, certificate: EligibilityCertificate) =
-+    core.checkIn(current, certificate) // VIOLATION [ARGUMENT_TYPE_MISMATCH]
+-fun checkIn(core: CheckInCore, current: CurrentAdmissionProof) = core.checkIn(current) // VIOLATION [ARGUMENT_TYPE_MISMATCH]
++fun checkIn(core: CheckInCore, current: CurrentAdmissionProof, proof: EligibilityProof) =
++    core.checkIn(current, proof) // VIOLATION [ARGUMENT_TYPE_MISMATCH]
 --- a/verification/compile-contracts/src/test/fixtures/reject/RawIdentifiersToCheckIn.kt
 +++ b/verification/compile-contracts/src/test/fixtures/reject/RawIdentifiersToCheckIn.kt
 @@ -3,4 +3,6 @@
  import example.checkin.core.CheckInCore
-+import example.eligibility.core.EligibilityCertificate
++import example.eligibility.core.EligibilityProof
 -import example.reservation.core.ReservationId
 -
 +import example.reservation.core.ReservationId
 +
 -fun checkInWithRawIdentifier(core: CheckInCore) = core.checkIn(ReservationId("r")) // VIOLATION [ARGUMENT_TYPE_MISMATCH]
-+fun checkInWithRawIdentifier(core: CheckInCore, certificate: EligibilityCertificate) =
-+    core.checkIn(ReservationId("r"), certificate) // VIOLATION [ARGUMENT_TYPE_MISMATCH]
++fun checkInWithRawIdentifier(core: CheckInCore, proof: EligibilityProof) =
++    core.checkIn(ReservationId("r"), proof) // VIOLATION [ARGUMENT_TYPE_MISMATCH]
 --- a/verification/compile-contracts/src/test/fixtures/reject/ForgeEvidence.java
 +++ b/verification/compile-contracts/src/test/fixtures/reject/ForgeEvidence.java
 @@ -25,5 +25,5 @@
 
-     CheckInRetryTicket checkInRetry(ReservationAdmission admission) {
--        return new CheckInRetryTicket(admission); // VIOLATION [compiler.err.report.access]
-+        return new CheckInRetryTicket(admission, null); // VIOLATION [compiler.err.report.access]
+     RetryCheckInCapability checkInRetry(ReservationAdmissionProof admission) {
+-        return new RetryCheckInCapability(admission); // VIOLATION [compiler.err.report.access]
++        return new RetryCheckInCapability(admission, null); // VIOLATION [compiler.err.report.access]
      }
  }
