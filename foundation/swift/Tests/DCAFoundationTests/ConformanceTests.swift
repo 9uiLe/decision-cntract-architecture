@@ -80,6 +80,7 @@ final class Harness: @unchecked Sendable {
     private var scope = ExecutionScope()
     private var coordinator: Coordinator<[String], String, String>
     private var gates: [String: Gate] = [:]
+    private var afterGates: [String: Gate] = [:]
     private var results: [String: OperationResult<String, String>] = [:]
     private let holds = OSAllocatedUnfairLock<[String: Hold]>(initialState: [:])
     private let portCalls = Counter()
@@ -110,6 +111,7 @@ final class Harness: @unchecked Sendable {
             interruption: { interruptions[$0] ?? .release }
         )
         gates = [:]
+        afterGates = [:]
         results = [:]
         holds.withLock { $0 = [:] }
         portCalls.reset()
@@ -128,7 +130,10 @@ final class Harness: @unchecked Sendable {
         }
     }
 
-    private func start(_ id: String, kind: String, key: String?, gate: Gate, sentFirst: Bool, consumes: Hold?) -> Admission<String, String> {
+    private func start(
+        _ id: String, kind: String, key: String?, gate: Gate, sentFirst: Bool, consumes: Hold?,
+        finishing: Bool = false, after: Gate? = nil
+    ) -> Admission<String, String> {
         let portCalls = portCalls
         return coordinator.transact { log in
             .start(
@@ -141,7 +146,8 @@ final class Harness: @unchecked Sendable {
                     portCalls.increment()
                     if sentFirst { running.markSent() }
                     try await gate.wait()
-                    running.settle { $0 + [id] }
+                    if finishing { running.finish { $0 + [id] } } else { running.settle { $0 + [id] } }
+                    if let after { try await after.wait() }
                     return id
                 }
             )
@@ -161,12 +167,18 @@ final class Harness: @unchecked Sendable {
             gates[id] = gate
             if step["hold"] as? Bool != true { gate.open() }
             let consumes = (step["consumes"] as? String).flatMap { name in holds.withLock { $0[name] } }
+            let after = Gate()
+            afterGates[id] = after
+            if step["hold_after"] as? Bool != true { after.open() }
             let admission = start(id, kind: step["kind"] as! String, key: step["key"] as? String, gate: gate,
-                                  sentFirst: step["sent_before_hold"] as? Bool == true, consumes: consumes)
+                                  sentFirst: step["sent_before_hold"] as? Bool == true, consumes: consumes,
+                                  finishing: step["finish"] as? Bool == true, after: after)
             try check(step["expect"] as? String, label(admission), "start \(id)")
             if let result = admission.result { results[id] = result }
         } else if let id = step["keep"] as? String {
             try check(step["expect"] as? String, label(keep(id, kind: step["kind"] as! String)), "keep \(id)")
+        } else if let id = step["release_after"] as? String {
+            afterGates[id]?.open()
         } else if let id = step["release"] as? String {
             gates[id]?.open()
         } else if step["end_scope"] != nil {

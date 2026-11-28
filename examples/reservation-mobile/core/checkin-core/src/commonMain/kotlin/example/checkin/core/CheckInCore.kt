@@ -89,7 +89,7 @@ class CheckInCore internal constructor(
                     CheckInLookupObservation.NotFound, CheckInLookupObservation.Failed ->
                         ParticipantCheckIn.Unknown(CheckInStatusTicket(ticket.attempt, admission))
                 }
-                settle { it + (key to next) }
+                finish { it + (key to next) }
             }
         }
     }
@@ -186,14 +186,14 @@ class CheckInCore internal constructor(
             CheckInCreateObservation.NotCreated -> ParticipantCheckIn.NotCreated(CheckInRetryTicket.issue(admission))
             CheckInCreateObservation.NoResponse -> ParticipantCheckIn.Unknown(statusTicket)
         }
-        settle { it + (key to next) }
+        finish { it + (key to next) }
     }
 
     private fun ReservationAdmission.isFor(key: CheckInKey, requested: ReservationAdmission): Boolean =
         reservation == key.reservation && participant == key.participant && session == requested.session
 
     private fun Running<Map<CheckInKey, ParticipantCheckIn>>.deny(key: CheckInKey, admission: ReservationAdmission, denial: Denial) {
-        settle { it + (key to ParticipantCheckIn.NotAdmitted(denial, admission)) }
+        finish { it + (key to ParticipantCheckIn.NotAdmitted(denial, admission)) }
     }
 
     // 受付開始は含み、受付終了は含まない。

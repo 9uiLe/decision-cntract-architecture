@@ -24,9 +24,12 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable, E: Sendable>
     }
 
     private struct Inner {
-        var state: S
+        var state: S {
+            didSet { projections.forEach { $0(state) } }
+        }
         var entries: [Entry] = []
         var revoked: Set<ObjectIdentifier> = []
+        var projections: [@Sendable (S) -> Void] = []
     }
 
     private let inner: OSAllocatedUnfairLock<Inner>
@@ -46,7 +49,16 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable, E: Sendable>
         interruptionOf = interruption
     }
 
-    public var snapshot: S { inner.withLock { $0.state } }
+    public var snapshot: S { inner.withLockUnchecked { $0.state } }
+
+    // 公開する状態を、状態の変更と同じ同期区間で作り直す。区間の外で作ると、別の変更と順序が入れ替わる。
+    public func project<V: Sendable>(_ view: @escaping @Sendable (S) -> V) -> Projection<V> {
+        inner.withLockUnchecked { inner in
+            let projection = Projection(view(inner.state))
+            inner.projections.append { projection.publish(view($0)) }
+            return projection
+        }
+    }
 
     public func isHeld(_ hold: Hold) -> Bool {
         inner.withLock { inner in
@@ -132,9 +144,10 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable, E: Sendable>
                 let entry = Entry(kind: startKind, key: startKey, result: result, hold: nil)
                 inner.entries.append(entry)
                 inner.state = accepted
-                let running = Running<S> { [weak self] next in
-                    self?.settle(entry, next) ?? false
-                }
+                let running = Running<S>(
+                    settler: { [weak self] next in self?.settle(entry, next) ?? false },
+                    finisher: { [weak self] next in self?.conclude(entry, next) ?? false }
+                )
                 return .launch(entry, result, running, decision)
             }
         }
@@ -208,6 +221,15 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable, E: Sendable>
             }
         }
         return .queued(result)
+    }
+
+    private func conclude(_ entry: Entry, _ next: @Sendable (S) -> S) -> Bool {
+        inner.withLockUnchecked { inner in
+            guard inner.entries.contains(where: { $0 === entry }) else { return false }
+            inner.entries.removeAll { $0 === entry }
+            inner.state = next(inner.state)
+            return true
+        }
     }
 
     // 応答は、その操作がいまも保持されているときだけ反映する。破棄された操作の遅い応答は捨てる。

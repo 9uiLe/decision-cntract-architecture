@@ -9,11 +9,15 @@
 ```mermaid
 flowchart BT
     Kernel
+    DCAFoundation
     EligibilityCore --> Kernel
+    EligibilityCore --> DCAFoundation
     ReservationCore --> EligibilityCore
     ReservationCore --> Kernel
+    ReservationCore --> DCAFoundation
     CheckInCore --> ReservationCore
     CheckInCore --> Kernel
+    CheckInCore --> DCAFoundation
     SimulatorAdapter --> CheckInCore
     SimulatorAdapter --> ReservationCore
     SimulatorAdapter --> EligibilityCore
@@ -30,15 +34,18 @@ flowchart BT
 
 矢印の向きは、参照するモジュールから直接の依存先へ向かいます。`SimulatorAdapter`・`ReservationUI`・`Composition` から `Kernel` への矢印は省略しています。
 
+3つの Core は、状態の変更を `DCAFoundation` の `Coordinator` からだけ行います。前提の照合、競合の解決、進行状態の確保を一つの同期区間で行い、保持を外された操作の遅い応答は反映しません。基盤は、KMP 版の Core が使う基盤と同じ適合シナリオを通る Swift の実装です。 [操作の方針](../../docs/operation-policy.md)
+
 | モジュール | 役割 | 直接依存する Package |
 | --- | --- | --- |
 | `Kernel` | 識別子、時計、状態の購読（`Store`）、発行物のマーカー | なし |
-| `EligibilityCore` | 資格の保有と期限の判定、再確認 | `Kernel` |
-| `ReservationCore` | 予約の下書き、送信、照会、取消、来場受付に使える予約かどうかの確認 | `Kernel`、`EligibilityCore` |
-| `CheckInCore` | 受付時間の判定、参加者ごとの受付、元の要求の照会 | `Kernel`、`ReservationCore` |
+| `DCAFoundation` | 共通の基盤（[`foundation/swift`](../../foundation/swift) へのリンク）。Core の状態の変更、競合の解決、実行スコープ | なし |
+| `EligibilityCore` | 資格の保有と期限の判定、再確認 | `Kernel`、`DCAFoundation` |
+| `ReservationCore` | 予約の下書き、送信、照会、取消、来場受付に使える予約かどうかの確認 | `Kernel`、`EligibilityCore`、`DCAFoundation` |
+| `CheckInCore` | 受付時間の判定、参加者ごとの受付、元の要求の照会 | `Kernel`、`ReservationCore`、`DCAFoundation` |
 | `SimulatorAdapter` | 外部サービスの応答の再現、要求回数と記録件数の観測 | `Kernel`、3つの Core |
 | `ReservationUI` | 画面状態への変換、ViewModel、SwiftUI の画面 | `Kernel`、3つの Core |
-| `Composition` | Core とシミュレーターの組み立て、検証用の操作画面 | 上記の6 Package |
+| `Composition` | Core とシミュレーターの組み立て、検証用の操作画面 | `DCAFoundation` を除く上記の6 Package |
 | `App/` | XcodeGen の定義、アプリの起動 | `Composition` |
 
 `Package.swift` の依存方向は `Tools/ArchitectureCheck` が検査します。`CheckInCore` が `EligibilityCore` に依存する宣言や、`ReservationUI` が `SimulatorAdapter` に依存する宣言は、違反として検出されます。

@@ -521,5 +521,50 @@
         "log_size": 8
       }
     }
+  },
+  {
+    "name": "最後の反映を見て始めた操作は、まだ後始末中の操作と競合しない",
+    "policies": {
+      "A>A": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "finish": true,
+        "hold_after": true,
+        "expect": "accepted"
+      },
+      {
+        "expect_log": [
+          "a1"
+        ]
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "expect": "accepted"
+      },
+      {
+        "release_after": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "await": "a2",
+        "expect": "done"
+      },
+      {
+        "expect_log": [
+          "a1",
+          "a2"
+        ]
+      }
+    ]
   }
 ]

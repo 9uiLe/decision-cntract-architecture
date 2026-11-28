@@ -78,7 +78,7 @@
 -                        ParticipantCheckIn.Unknown(CheckInStatusTicket(ticket.attempt, admission))
 +                        ParticipantCheckIn.Unknown(CheckInStatusTicket(ticket.attempt, admission, ticket.certificate))
                  }
-                 settle { it + (key to next) }
+                 finish { it + (key to next) }
              }
 @@ -97,6 +113,7 @@ class CheckInCore internal constructor(
      private fun begin(
@@ -134,7 +134,7 @@
 +            CheckInCreateObservation.NotCreated -> ParticipantCheckIn.NotCreated(CheckInRetryTicket.issue(admission, certificate))
              CheckInCreateObservation.NoResponse -> ParticipantCheckIn.Unknown(statusTicket)
          }
-         settle { it + (key to next) }
+         finish { it + (key to next) }
      }
  
 +    private suspend fun verifyQualification(

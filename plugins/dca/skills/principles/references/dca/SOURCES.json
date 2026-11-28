@@ -30,12 +30,12 @@
     {
       "copy": "mobile-app/contract-evidence.md",
       "source": "docs/mobile-app/contract-evidence.md",
-      "sha256": "91415ee02d3b12da480ff5ea288da602b263a3f5db1d1a5c3e4bfac4795b5e43"
+      "sha256": "94396f06b03dc495b35cf0a6dc70d057c55797c540fe0e2d78f45f0b28df77b3"
     },
     {
       "copy": "mobile-app/operation-execution.md",
       "source": "docs/mobile-app/operation-execution.md",
-      "sha256": "a2746f8b46fbff6eef89ce6eb107746e388984d15bbd2fd48505c851b24012b7"
+      "sha256": "65745f314cbda7f24b9adc0855484c378082e6f67ca5cafaa6e1f45a443a54b0"
     },
     {
       "copy": "operation-policy.md",

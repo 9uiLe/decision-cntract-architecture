@@ -5,42 +5,29 @@ extension CoreState {
         let duplicate: Bool
         switch request {
         case .creating(let job)?: duplicate = job.trigger == trigger
-        case .checkingStatus(_, let ticket)?: duplicate = ObjectIdentifier(ticket) == trigger
+        case .checkingStatus(let ticket)?: duplicate = ObjectIdentifier(ticket) == trigger
         case .cancelling(let job)?: duplicate = job.trigger == trigger || job.resting?.holdsTicket(trigger) == true
         case .unknown?, .notCreated?, .soldOut?, .registrationClosed?, .eligibilityLost?, nil: duplicate = false
         }
         return duplicate ? .busy : .stale
     }
 
-    mutating func apply(_ observation: CreateObservation, to job: CreateJob) -> ReservationCreation {
-        switch observation {
-        case .created(let reservation): return .reserved(recordReserved(reservation, job.draft.booking))
-        case .full:
-            request = .soldOut(job.draft)
-            return .soldOut
-        case .notCreated: return .notCreated(recordNotCreated(job.draft))
-        case .noResponse: return .unknown(recordUnknown(job.request, job.draft))
+    mutating func record(_ creation: ReservationCreation, of job: CreateJob) {
+        switch creation {
+        case .reserved(let record): recordReserved(record)
+        case .unknown(let ticket): request = .unknown(ticket)
+        case .notCreated(let ticket): request = .notCreated(RestingNotCreated(retry: ticket, lastDenial: nil))
+        case .soldOut: request = .soldOut(job.draft)
+        case .denied(let denial): request = job.deniedBy(denial)
         }
     }
 
-    mutating func apply(_ observation: LookupObservation, to ticket: StatusCheckTicket) -> ReservationLookup {
-        switch observation {
-        case .found(let reservation): return .reserved(recordReserved(reservation, ticket.draft.booking))
-        case .notCreated: return .notCreated(recordNotCreated(ticket.draft))
-        case .notFound, .failed: return .unknown(recordUnknown(ticket.request, ticket.draft))
+    mutating func record(_ lookup: ReservationLookup) {
+        switch lookup {
+        case .reserved(let record): recordReserved(record)
+        case .unknown(let ticket): request = .unknown(ticket)
+        case .notCreated(let ticket): request = .notCreated(RestingNotCreated(retry: ticket, lastDenial: nil))
         }
-    }
-
-    private mutating func recordNotCreated(_ draft: ConfirmedDraft) -> RetryTicket {
-        let ticket = RetryTicket(draft: draft)
-        request = .notCreated(RestingNotCreated(retry: ticket, lastDenial: nil))
-        return ticket
-    }
-
-    private mutating func recordUnknown(_ id: RequestId, _ draft: ConfirmedDraft) -> StatusCheckTicket {
-        let ticket = StatusCheckTicket(request: id, draft: draft)
-        request = .unknown(ticket)
-        return ticket
     }
 
     mutating func apply(_ observation: CancelObservation, to job: CancelJob) {
@@ -56,20 +43,9 @@ extension CoreState {
         }
     }
 
-    private mutating func recordReserved(_ reservation: ReservationId, _ booking: Booking) -> ReservedRecord {
+    private mutating func recordReserved(_ record: ReservedRecord) {
         request = nil
-        let admissions = booking.participants.map {
-            ReservationAdmission(
-                reservation: reservation, participant: $0, session: booking.workshop.id,
-                start: booking.workshop.start, basis: booking.basis
-            )
-        }
-        let record = ReservedRecord(
-            reservation: reservation, booking: booking, cancel: CancelTicket(reservation: reservation),
-            lastCancelFailure: nil, admissions: admissions
-        )
         reservations.append(.reserved(record))
-        return record
     }
 
     private mutating func replaceRecord(_ reservation: ReservationId, with replacement: ReservationRecord) {
@@ -77,7 +53,50 @@ extension CoreState {
     }
 }
 
+// 券は参照で照合する。操作の結果として返す券と状態に記録する券を同じインスタンスにするため、結果を先に作ってから記録する。
+extension CreateJob {
+    func creation(after observation: CreateObservation) -> ReservationCreation {
+        switch observation {
+        case .created(let reservation): return .reserved(ReservedRecord(reserving: reservation, draft.booking))
+        case .full: return .soldOut
+        case .notCreated: return .notCreated(RetryTicket(draft: draft))
+        case .noResponse: return .unknown(StatusCheckTicket(request: request, draft: draft))
+        }
+    }
+
+    func deniedBy(_ denial: CreateDenial) -> Pending {
+        if let resting { return .notCreated(RestingNotCreated(retry: resting.retry, lastDenial: denial)) }
+        switch denial {
+        case .registrationClosed: return .registrationClosed(draft)
+        case .eligibilityLost(let reason): return .eligibilityLost(draft, reason)
+        }
+    }
+}
+
+extension StatusCheckTicket {
+    func lookup(after observation: LookupObservation) -> ReservationLookup {
+        switch observation {
+        case .found(let reservation): return .reserved(ReservedRecord(reserving: reservation, draft.booking))
+        case .notCreated: return .notCreated(RetryTicket(draft: draft))
+        case .notFound, .failed: return .unknown(StatusCheckTicket(request: request, draft: draft))
+        }
+    }
+}
+
 extension ReservedRecord {
+    fileprivate init(reserving reservation: ReservationId, _ booking: Booking) {
+        let admissions = booking.participants.map {
+            ReservationAdmission(
+                reservation: reservation, participant: $0, session: booking.workshop.id,
+                start: booking.workshop.start, basis: booking.basis
+            )
+        }
+        self.init(
+            reservation: reservation, booking: booking, cancel: CancelTicket(reservation: reservation),
+            lastCancelFailure: nil, admissions: admissions
+        )
+    }
+
     fileprivate func withCancelFailure(_ failure: CancelFailure) -> ReservedRecord {
         ReservedRecord(
             reservation: reservation, booking: booking, cancel: CancelTicket(reservation: reservation),

@@ -199,6 +199,13 @@ class Coordinator<S, K : Any, E>(
         return Admission.Queued(completion)
     }
 
+    internal fun finish(marker: Any, next: (S) -> S): Boolean = synchronized(lock) {
+        val entry = entries.firstOrNull { it.completion === marker } ?: return false
+        entries.remove(entry)
+        setState(next(mutableState.value))
+        true
+    }
+
     internal fun settle(marker: Any, next: (S) -> S): Boolean = synchronized(lock) {
         if (entries.none { it.completion === marker }) return false
         setState(next(mutableState.value))

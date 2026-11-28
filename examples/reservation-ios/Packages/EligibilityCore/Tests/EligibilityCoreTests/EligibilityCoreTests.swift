@@ -1,4 +1,5 @@
-import EligibilityCore
+import DCAFoundation
+@testable import EligibilityCore
 import Kernel
 import KernelTestSupport
 import Testing
@@ -126,6 +127,24 @@ struct EligibilityCoreTests {
         f.service.release()
         await f.settled(alice, bob)
         #expect(f.service.fetches == 2)
+    }
+
+    @Test func 実行スコープを終えると照会中の確認は結果不明になり以降の確認を受け付けない() async {
+        let f = Fixture()
+        f.service.set(alice, .held(expiresAt: EpochMillis(9_000)))
+        let started = Deferred<Bool>()
+        let response = Deferred<QualificationObservation>()
+        f.service.onFetch { _, _ in
+            started.complete(true)
+            return await response.wait()
+        }
+        #expect(f.core.request(participant: alice, kind: kind) == .accepted)
+        _ = await started.wait()
+        f.core.scope.end()
+        await f.settled(alice)
+        guard case .unknown? = f.outcome(alice) else { Issue.record("結果不明のはず"); return }
+        #expect(f.core.request(participant: alice, kind: kind) == .rejected(.busy))
+        #expect(f.service.fetches == 1)
     }
 
     @Test func 発行した証明書は確認した時点を記録し再確認で再発行すると新しい時点になる() async {

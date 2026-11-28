@@ -42,6 +42,7 @@ class ConformanceTest {
         private var scope = newScope()
         private var coordinator = newCoordinator()
         private val gates = HashMap<String, CompletableDeferred<Unit>>()
+        private val afterGates = HashMap<String, CompletableDeferred<Unit>>()
         private val completions = HashMap<String, Deferred<Completion<String, String>>>()
         private val holds = HashMap<String, Hold>()
         private val portCalls = AtomicInteger()
@@ -67,7 +68,16 @@ class ConformanceTest {
             }
         }
 
-        private fun start(id: String, kind: String, key: String?, gate: CompletableDeferred<Unit>, sentFirst: Boolean, consumes: Hold?) =
+        private fun start(
+            id: String,
+            kind: String,
+            key: String?,
+            gate: CompletableDeferred<Unit>,
+            sentFirst: Boolean,
+            consumes: Hold?,
+            finishing: Boolean = false,
+            after: CompletableDeferred<Unit> = CompletableDeferred(Unit),
+        ) =
             coordinator.transact { log ->
                 Decision.Start<List<String>, String, String, String>(
                     kind = kind,
@@ -79,7 +89,8 @@ class ConformanceTest {
                         portCalls.incrementAndGet()
                         if (sentFirst) markSent()
                         gate.await()
-                        settle { it + id }
+                        if (finishing) finish { it + id } else settle { it + id }
+                        after.await()
                         id
                     },
                 )
@@ -96,12 +107,18 @@ class ConformanceTest {
                     val gate = CompletableDeferred<Unit>().also { gates[id] = it }
                     if (step.flag("hold") != true) gate.complete(Unit)
                     val consumes = step.textOrNull("consumes")?.let(holds::getValue)
-                    val admission = start(id, step.text("kind"), step.textOrNull("key"), gate, step.flag("sent_before_hold") == true, consumes)
+                    val after = CompletableDeferred<Unit>().also { afterGates[id] = it }
+                    if (step.flag("hold_after") != true) after.complete(Unit)
+                    val admission = start(
+                        id, step.text("kind"), step.textOrNull("key"), gate, step.flag("sent_before_hold") == true, consumes,
+                        finishing = step.flag("finish") == true, after = after,
+                    )
                     assertEquals(step.text("expect"), admission.label(), "start $id")
                     admission.completion()?.let { completions[id] = it }
                 }
                 "keep" in step -> assertEquals(step.text("expect"), keep(step.text("keep"), step.text("kind")).label(), "keep")
                 "release" in step -> gates.getValue(step.text("release")).complete(Unit)
+                "release_after" in step -> afterGates.getValue(step.text("release_after")).complete(Unit)
                 "end_scope" in step -> scope.cancel()
                 "await" in step -> {
                     val id = step.text("await")
@@ -134,6 +151,7 @@ class ConformanceTest {
             coordinator = newCoordinator()
             portCalls.set(0)
             gates.clear()
+            afterGates.clear()
             completions.clear()
             holds.clear()
         }

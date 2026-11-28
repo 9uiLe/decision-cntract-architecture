@@ -165,7 +165,7 @@ class ReservationCore internal constructor(
             interrupted = { now, _ -> now.copy(request = request) },
         ) {
             val observation = observe(LookupObservation.Failed) { port.lookup(ticket.request) }
-            settle { it.afterLookup(checking, observation) }
+            finish { it.afterLookup(checking, observation) }
         }
     }
 
@@ -200,7 +200,7 @@ class ReservationCore internal constructor(
                 markSent()
                 port.cancel(cancelling.reservation)
             }
-            settle { it.afterCancel(cancelling, observation) }
+            finish { it.afterCancel(cancelling, observation) }
         }
     }
 
@@ -271,14 +271,14 @@ class ReservationCore internal constructor(
             },
         ) {
             when (val permission = permitCreate(request.draft)) {
-                is CreatePermission.Denied -> settle { it.copy(request = request.deniedBy(permission.denial)) }
+                is CreatePermission.Denied -> finish { it.copy(request = request.deniedBy(permission.denial)) }
                 CreatePermission.Granted -> {
                     val observation = observe(CreateObservation.NoResponse) {
                         currentCoroutineContext().ensureActive()
                         markSent()
                         port.create(request.request, request.draft.workshop.id, request.draft.participants)
                     }
-                    settle { it.afterCreate(request, observation) }
+                    finish { it.afterCreate(request, observation) }
                 }
             }
         }

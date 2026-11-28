@@ -2,6 +2,8 @@
 excluded:
   - "**/.build"
   - App/build
+  # 例の外の基盤（foundation/swift へのリンク）は、この例の規約で検査しない。
+  - Packages/DCAFoundation
 
 opt_in_rules:
   - force_unwrapping

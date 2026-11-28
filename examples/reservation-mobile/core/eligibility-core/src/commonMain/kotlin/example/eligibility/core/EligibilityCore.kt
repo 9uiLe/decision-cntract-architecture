@@ -47,7 +47,7 @@ class EligibilityCore internal constructor(
                 interrupted = { now, _ -> now.settled(key, QualificationObservation.Unavailable) },
             ) {
                 val observation = observe(QualificationObservation.Unavailable) { port.fetch(participant, kind) }
-                settle { it.settled(key, observation) }
+                finish { it.settled(key, observation) }
             }
         }
         return when (admission) {

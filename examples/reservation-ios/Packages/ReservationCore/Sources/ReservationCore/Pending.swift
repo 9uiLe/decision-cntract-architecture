@@ -1,23 +1,17 @@
 import EligibilityCore
 
-struct OperationId: Equatable, Sendable {
-    let value: UInt64
-}
-
 struct RestingNotCreated: Sendable {
     let retry: RetryTicket
     let lastDenial: CreateDenial?
 }
 
 struct CancelJob: Sendable {
-    let operation: OperationId
     let record: ReservedRecord
     let trigger: ObjectIdentifier
     let resting: Pending?
 }
 
 struct CreateJob: Sendable {
-    let operation: OperationId
     let request: RequestId
     let draft: ConfirmedDraft
     let trigger: ObjectIdentifier
@@ -26,7 +20,7 @@ struct CreateJob: Sendable {
 
 indirect enum Pending: Sendable {
     case creating(CreateJob)
-    case checkingStatus(operation: OperationId, ticket: StatusCheckTicket)
+    case checkingStatus(StatusCheckTicket)
     case cancelling(CancelJob)
     case unknown(StatusCheckTicket)
     case notCreated(RestingNotCreated)
@@ -34,19 +28,10 @@ indirect enum Pending: Sendable {
     case registrationClosed(ConfirmedDraft)
     case eligibilityLost(ConfirmedDraft, ReverificationFailure)
 
-    var operation: OperationId? {
-        switch self {
-        case .creating(let job): return job.operation
-        case .checkingStatus(let operation, _): return operation
-        case .cancelling(let job): return job.operation
-        case .unknown, .notCreated, .soldOut, .registrationClosed, .eligibilityLost: return nil
-        }
-    }
-
     var view: ActiveRequest {
         switch self {
         case .creating(let job): return .creating(job.draft.booking)
-        case .checkingStatus(_, let ticket): return .checkingStatus(ticket.draft.booking)
+        case .checkingStatus(let ticket): return .checkingStatus(ticket.draft.booking)
         case .cancelling(let job):
             return .cancelling(reservation: job.record.reservation, booking: job.record.booking, resting: job.resting?.view)
         case .unknown(let ticket): return .unknown(ticket)

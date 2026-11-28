@@ -56,4 +56,8 @@ class Running<S> internal constructor(private val coordinator: Coordinator<S, *,
     }
 
     fun settle(next: (S) -> S): Boolean = coordinator.settle(marker, next)
+
+    // 最後の反映は finish で行う。反映と保持の解除を同じ同期区間で行うので、反映された状態を見て始めた
+    // 次の操作が、終わったはずのこの操作と競合しない。
+    fun finish(next: (S) -> S): Boolean = coordinator.finish(marker, next)
 }

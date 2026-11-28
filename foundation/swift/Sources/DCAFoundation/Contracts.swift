@@ -91,9 +91,14 @@ public enum Decision<S: Sendable, K: Hashable & Sendable, R: Sendable, E: Sendab
 public final class Running<S: Sendable>: Sendable {
     private let sentFlag = OSAllocatedUnfairLock(initialState: false)
     private let settler: @Sendable (@Sendable (S) -> S) -> Bool
+    private let finisher: @Sendable (@Sendable (S) -> S) -> Bool
 
-    init(settler: @escaping @Sendable (@Sendable (S) -> S) -> Bool) {
+    init(
+        settler: @escaping @Sendable (@Sendable (S) -> S) -> Bool,
+        finisher: @escaping @Sendable (@Sendable (S) -> S) -> Bool
+    ) {
         self.settler = settler
+        self.finisher = finisher
     }
 
     var sent: Bool { sentFlag.withLock { $0 } }
@@ -105,6 +110,13 @@ public final class Running<S: Sendable>: Sendable {
     @discardableResult
     public func settle(_ next: @escaping @Sendable (S) -> S) -> Bool {
         settler(next)
+    }
+
+    // 最後の反映は finish で行う。反映と保持の解除を同じ同期区間で行うので、反映された状態を見て始めた
+    // 次の操作が、終わったはずのこの操作と競合しない。
+    @discardableResult
+    public func finish(_ next: @escaping @Sendable (S) -> S) -> Bool {
+        finisher(next)
     }
 }
 
@@ -139,5 +151,43 @@ public final class ExecutionScope: Sendable {
 
     func unregister(_ id: ObjectIdentifier) {
         _ = tasks.withLock { $0.running.removeValue(forKey: id) }
+    }
+}
+
+// 公開する状態の射影。購読は購読時点の最新の値から始まり、以後の更新を順に受け取る。
+public final class Projection<V: Sendable>: Sendable {
+    private struct Subscribers {
+        var value: V
+        var continuations: [UInt64: AsyncStream<V>.Continuation] = [:]
+        var lastId: UInt64 = 0
+    }
+
+    private let subscribers: OSAllocatedUnfairLock<Subscribers>
+
+    init(_ initial: V) {
+        subscribers = OSAllocatedUnfairLock(uncheckedState: Subscribers(value: initial))
+    }
+
+    public var value: V { subscribers.withLockUnchecked { $0.value } }
+
+    public func updates() -> AsyncStream<V> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let id = subscribers.withLockUnchecked { subscribers -> UInt64 in
+                subscribers.lastId += 1
+                subscribers.continuations[subscribers.lastId] = continuation
+                continuation.yield(subscribers.value)
+                return subscribers.lastId
+            }
+            continuation.onTermination = { [weak self] _ in
+                _ = self?.subscribers.withLockUnchecked { $0.continuations.removeValue(forKey: id) }
+            }
+        }
+    }
+
+    func publish(_ next: V) {
+        subscribers.withLockUnchecked { subscribers in
+            subscribers.value = next
+            for continuation in subscribers.continuations.values { continuation.yield(next) }
+        }
     }
 }

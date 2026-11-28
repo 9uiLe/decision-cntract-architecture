@@ -13,11 +13,13 @@ public struct Violation: Equatable, Sendable, CustomStringConvertible {
 }
 
 // 来場受付 Core は予約 Core の公開契約だけに依存し、資格 Core を見ない。画面は外部サービスの代役を知らない。
+// 状態の変更を基盤の Coordinator に限るのは Core だけなので、基盤に依存できるのも Core だけにする。
 public let allowedPackageDependencies: [String: Set<String>] = [
+    "DCAFoundation": [],
     "Kernel": [],
-    "EligibilityCore": ["Kernel"],
-    "ReservationCore": ["Kernel", "EligibilityCore"],
-    "CheckInCore": ["Kernel", "ReservationCore"],
+    "EligibilityCore": ["Kernel", "DCAFoundation"],
+    "ReservationCore": ["Kernel", "EligibilityCore", "DCAFoundation"],
+    "CheckInCore": ["Kernel", "ReservationCore", "DCAFoundation"],
     "SimulatorAdapter": ["Kernel", "EligibilityCore", "ReservationCore", "CheckInCore"],
     "ReservationUI": ["Kernel", "EligibilityCore", "ReservationCore", "CheckInCore"],
     "Composition": ["Kernel", "EligibilityCore", "ReservationCore", "CheckInCore", "SimulatorAdapter", "ReservationUI"],
