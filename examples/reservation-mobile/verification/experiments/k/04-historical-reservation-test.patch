@@ -1,22 +1,21 @@
 --- a/core/reservation-core/src/commonMain/kotlin/example/reservation/core/ReservationCore.kt
 +++ b/core/reservation-core/src/commonMain/kotlin/example/reservation/core/ReservationCore.kt
-@@ -39,6 +39,7 @@
+@@ -41,13 +41,14 @@ class ReservationCore internal constructor(
      private val newRequestId: () -> RequestId,
      private val scope: CoroutineScope,
      private val operationTimeout: Duration,
 +    initialReservations: List<ReservationRecord> = emptyList(),
  ) : AdmissionSource {
-     private val lock = SynchronizedObject()
      private var lastOperation = 0L
-@@ -46,7 +47,7 @@
+     private val coordinator = Coordinator<CoreSnapshot, Operation, Rejection>(
          CoreSnapshot(
              draft = Draft(workshop = null, participants = emptyList(), confirmation = Confirmation.Unconfirmed),
              request = null,
 -            reservations = emptyList(),
 +            reservations = initialReservations,
-         )
-     )
-
+         ),
+         scope,
+         ::policyOf,
 --- a/core/reservation-core/build.gradle.kts
 +++ b/core/reservation-core/build.gradle.kts
 @@ -19,6 +19,9 @@

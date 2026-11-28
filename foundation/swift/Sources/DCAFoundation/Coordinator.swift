@@ -2,7 +2,7 @@ import os
 
 // 前提の照合、競合の解決、進行状態の確保を一つの同期区間で行う。Core の状態はこの型からだけ変える。
 // Core が個別にロックや actor を使うと、await をまたいで照合と確保が離れる書き方を許してしまう。
-public final class Coordinator<S: Sendable, K: Hashable & Sendable>: Sendable {
+public final class Coordinator<S: Sendable, K: Hashable & Sendable, E: Sendable>: Sendable {
     private final class Entry: Sendable {
         let kind: K
         let key: (any Hashable & Sendable)?
@@ -19,8 +19,8 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable>: Sendable {
     }
 
     private enum Step<R: Sendable> {
-        case finished(Admission<R>)
-        case launch(Entry, OperationResult<R>, Running<S>, Decision<S, K, R>)
+        case finished(Admission<R, E>)
+        case launch(Entry, OperationResult<R, E>, Running<S>, Decision<S, K, R, E>)
     }
 
     private struct Inner {
@@ -64,7 +64,16 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable>: Sendable {
         }
     }
 
-    public func transact<R: Sendable>(_ decide: @escaping @Sendable (S) -> Decision<S, K, R>) -> Admission<R> {
+    // 操作を始めずに状態だけを変える。照合と更新を、操作の受理と同じ同期区間で行う。
+    public func update<R>(_ change: (S) -> (S, R)) -> R {
+        inner.withLockUnchecked { inner in
+            let (next, result) = change(inner.state)
+            inner.state = next
+            return result
+        }
+    }
+
+    public func transact<R: Sendable>(_ decide: @escaping @Sendable (S) -> Decision<S, K, R, E>) -> Admission<R, E> {
         var superseded: [Entry] = []
         let step: Step<R> = inner.withLockUnchecked { inner in
             guard scope.isActive else { return .finished(.refused(.scopeEnded)) }
@@ -72,8 +81,9 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable>: Sendable {
             let kind: K
             var key: (any Hashable & Sendable)?
             switch decision {
-            case let .refuse(reason):
-                return .finished(.refused(reason))
+            case let .reject(reason, change):
+                inner.state = change(inner.state)
+                return .finished(.rejected(reason))
             case let .start(startKind, startKey, _, _, consumes, _):
                 kind = startKind
                 key = startKey
@@ -91,7 +101,7 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable>: Sendable {
                 case .rejectNew:
                     return .finished(.refused(.busy))
                 case .join:
-                    if held.kind == kind, sameKey(held.key, key), let shared = held.result as? OperationResult<R> {
+                    if held.kind == kind, sameKey(held.key, key), let shared = held.result as? OperationResult<R, E> {
                         return .finished(.joined(shared))
                     }
                     return .finished(.refused(.busy))
@@ -110,15 +120,15 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable>: Sendable {
                 (held.result as? any Interruptible)?.interrupt()
             }
             switch decision {
-            case .refuse:
-                return .finished(.refused(.busy))
+            case let .reject(reason, _):
+                return .finished(.rejected(reason))
             case let .keep(keepKind, accepted, result):
                 let hold = Hold()
                 inner.entries.append(Entry(kind: keepKind, key: nil, result: nil, hold: hold))
                 inner.state = accepted(hold)
                 return .finished(.accepted(OperationResult(.done(result(hold)))))
             case let .start(startKind, startKey, accepted, _, _, _):
-                let result = OperationResult<R>()
+                let result = OperationResult<R, E>()
                 let entry = Entry(kind: startKind, key: startKey, result: result, hold: nil)
                 inner.entries.append(entry)
                 inner.state = accepted
@@ -138,7 +148,7 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable>: Sendable {
         }
     }
 
-    private func launch<R: Sendable>(_ entry: Entry, _ result: OperationResult<R>, _ running: Running<S>, _ decision: Decision<S, K, R>) {
+    private func launch<R: Sendable>(_ entry: Entry, _ result: OperationResult<R, E>, _ running: Running<S>, _ decision: Decision<S, K, R, E>) {
         guard case let .start(kind, _, _, interrupted, _, run) = decision else { return }
         let interruption = interruptionOf(kind)
         let task = Task { [self] in
@@ -164,7 +174,7 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable>: Sendable {
     // ほとんど再現しない。順序はテストではなくこの構造で守る。
     private func finish<R: Sendable>(
         _ entry: Entry,
-        _ result: OperationResult<R>,
+        _ result: OperationResult<R, E>,
         _ produced: R?,
         _ interruption: Interruption,
         _ interrupted: @Sendable (S, Bool) -> S,
@@ -187,12 +197,13 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable>: Sendable {
     }
 
     // 順に実行する操作は、先の操作が終わってから前提を照合し直す。待つ間に前提が古くなるため。
-    private func enqueue<R: Sendable>(after held: any Awaitable, _ decide: @escaping @Sendable (S) -> Decision<S, K, R>) -> Admission<R> {
-        let result = OperationResult<R>()
+    private func enqueue<R: Sendable>(after held: any Awaitable, _ decide: @escaping @Sendable (S) -> Decision<S, K, R, E>) -> Admission<R, E> {
+        let result = OperationResult<R, E>()
         Task { [self] in
             await held.wait()
             switch transact(decide) {
             case let .refused(reason): result.complete(.refused(reason))
+            case let .rejected(reason): result.complete(.rejected(reason))
             case let .accepted(next), let .joined(next), let .queued(next): result.complete(await next.value())
             }
         }

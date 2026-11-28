@@ -13,8 +13,14 @@ kotlin {
     }
 
     sourceSets {
-        commonMain.dependencies {
-            api(libs.coroutines.core)
+        // 基盤は発行せず、src/foundation（foundation/kmp のソースへのリンク）を取り込む。変更実験は例のディレクトリ
+        // だけをコピーするので、リポジトリの外を相対パスで指すとコピー先で解決できない。リンクはコピー時に実体になる。
+        commonMain {
+            kotlin.srcDir("src/foundation")
+            dependencies {
+                api(libs.coroutines.core)
+                implementation(libs.atomicfu)
+            }
         }
     }
 }

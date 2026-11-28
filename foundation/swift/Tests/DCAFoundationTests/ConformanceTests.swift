@@ -78,9 +78,9 @@ final class Harness: @unchecked Sendable {
     private let policies: [String: ConflictPolicy]
     private let interruptions: [String: Interruption]
     private var scope = ExecutionScope()
-    private var coordinator: Coordinator<[String], String>
+    private var coordinator: Coordinator<[String], String, String>
     private var gates: [String: Gate] = [:]
-    private var results: [String: OperationResult<String>] = [:]
+    private var results: [String: OperationResult<String, String>] = [:]
     private let holds = OSAllocatedUnfairLock<[String: Hold]>(initialState: [:])
     private let portCalls = Counter()
 
@@ -128,7 +128,7 @@ final class Harness: @unchecked Sendable {
         }
     }
 
-    private func start(_ id: String, kind: String, key: String?, gate: Gate, sentFirst: Bool, consumes: Hold?) -> Admission<String> {
+    private func start(_ id: String, kind: String, key: String?, gate: Gate, sentFirst: Bool, consumes: Hold?) -> Admission<String, String> {
         let portCalls = portCalls
         return coordinator.transact { log in
             .start(
@@ -148,7 +148,7 @@ final class Harness: @unchecked Sendable {
         }
     }
 
-    private func keep(_ id: String, kind: String) -> Admission<Hold> {
+    private func keep(_ id: String, kind: String) -> Admission<Hold, String> {
         let holds = holds
         return coordinator.transact { log in
             .keep(kind: kind, accepted: { hold in holds.withLock { $0[id] = hold }; return log }, result: { $0 })
@@ -179,6 +179,7 @@ final class Harness: @unchecked Sendable {
             case let .done(value): expected.hasPrefix("done:") ? "done:\(value)" : "done"
             case .interrupted: "interrupted"
             case let .refused(reason): "refused:\(reason)"
+            case let .rejected(reason): "rejected:\(reason)"
             }
             try check(expected, actual, "await \(id)")
         } else if let expected = step["expect_log"] as? [String] {
@@ -205,16 +206,21 @@ final class Harness: @unchecked Sendable {
             let labels = await withTaskGroup(of: String.self) { group in
                 for caller in 1...(spec["callers"] as? Int ?? 1) {
                     group.addTask { [self] in
-                        operation == "start"
-                            ? label(start("p\(caller)", kind: kind, key: key, gate: gate, sentFirst: false, consumes: nil))
-                            : label(keep("p\(caller)", kind: kind))
+                        switch operation {
+                        case "start": label(start("p\(caller)", kind: kind, key: key, gate: gate, sentFirst: false, consumes: nil))
+                        case "update": coordinator.update { log in (log + ["p\(caller)"], "updated") }
+                        default: label(keep("p\(caller)", kind: kind))
+                        }
                     }
                 }
                 return await group.reduce(into: [String]()) { $0.append($1) }
             }
             gate.open()
             let counts = Dictionary(labels.map { ($0, 1) }, uniquingKeysWith: +)
-            for (name, count) in expected where name != "port_calls" {
+            if let size = expected["log_size"] {
+                try check(String(size), String(coordinator.snapshot.count), "round \(round): log size")
+            }
+            for (name, count) in expected where name != "port_calls" && name != "log_size" {
                 try check(String(count), String(counts[name] ?? 0), "round \(round): \(name) \(counts)")
             }
             if let calls = expected["port_calls"] {
@@ -239,8 +245,9 @@ final class Harness: @unchecked Sendable {
     }
 }
 
-private func label<R>(_ admission: Admission<R>) -> String {
+private func label<R, E>(_ admission: Admission<R, E>) -> String {
     switch admission {
+    case let .rejected(reason): "rejected:\(reason)"
     case .accepted: "accepted"
     case .joined: "joined"
     case .queued: "queued"
@@ -251,10 +258,10 @@ private func label<R>(_ admission: Admission<R>) -> String {
 }
 
 private extension Admission {
-    var result: OperationResult<R>? {
+    var result: OperationResult<R, E>? {
         switch self {
         case let .accepted(result), let .joined(result), let .queued(result): result
-        case .refused: nil
+        case .refused, .rejected: nil
         }
     }
 }

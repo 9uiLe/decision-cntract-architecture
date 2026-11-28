@@ -506,5 +506,20 @@
         "port_calls": 1
       }
     }
+  },
+  {
+    "name": "状態だけの更新も同期区間で行い、同時に更新しても失われない",
+    "policies": {},
+    "interruption": {},
+    "parallel": {
+      "operation": "update",
+      "kind": "U",
+      "callers": 8,
+      "rounds": 200,
+      "expect": {
+        "updated": 8,
+        "log_size": 8
+      }
+    }
   }
 ]

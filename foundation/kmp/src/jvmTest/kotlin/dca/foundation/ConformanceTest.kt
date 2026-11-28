@@ -42,13 +42,13 @@ class ConformanceTest {
         private var scope = newScope()
         private var coordinator = newCoordinator()
         private val gates = HashMap<String, CompletableDeferred<Unit>>()
-        private val completions = HashMap<String, Deferred<Completion<String>>>()
+        private val completions = HashMap<String, Deferred<Completion<String, String>>>()
         private val holds = HashMap<String, Hold>()
         private val portCalls = AtomicInteger()
 
         private fun newScope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-        private fun newCoordinator() = Coordinator<List<String>, String>(
+        private fun newCoordinator() = Coordinator<List<String>, String, String>(
             emptyList(),
             scope,
             { held, incoming -> policies["$held>$incoming"] ?: error("方針が宣言されていない組: $held>$incoming") },
@@ -69,7 +69,7 @@ class ConformanceTest {
 
         private fun start(id: String, kind: String, key: String?, gate: CompletableDeferred<Unit>, sentFirst: Boolean, consumes: Hold?) =
             coordinator.transact { log ->
-                Decision.Start<List<String>, String, String>(
+                Decision.Start<List<String>, String, String, String>(
                     kind = kind,
                     key = key,
                     accepted = log,
@@ -86,7 +86,7 @@ class ConformanceTest {
             }
 
         private fun keep(id: String, kind: String) = coordinator.transact { log ->
-            Decision.Keep<List<String>, String, Hold>(kind, accepted = { hold -> holds[id] = hold; log }, result = { it })
+            Decision.Keep<List<String>, String, Hold, String>(kind, accepted = { hold -> holds[id] = hold; log }, result = { it })
         }
 
         private suspend fun step(step: JsonObject) {
@@ -110,6 +110,7 @@ class ConformanceTest {
                         is Completion.Done -> if (expected.startsWith("done:")) "done:${completion.value}" else "done"
                         Completion.Interrupted -> "interrupted"
                         is Completion.Refused -> "refused:${completion.reason}"
+                        is Completion.Rejected -> "rejected:${completion.reason}"
                     }
                     assertEquals(expected, label, "await $id")
                 }
@@ -147,15 +148,17 @@ class ConformanceTest {
                     (1..spec.getValue("callers").jsonPrimitive.int).map { caller ->
                         async(Dispatchers.Default) {
                             when (spec.text("operation")) {
-                                "start" -> start("p$caller", spec.text("kind"), spec.textOrNull("key"), gate, false, null)
-                                else -> keep("p$caller", spec.text("kind"))
+                                "start" -> start("p$caller", spec.text("kind"), spec.textOrNull("key"), gate, false, null).label()
+                                "update" -> coordinator.update { log -> (log + "p$caller") to "updated" }
+                                else -> keep("p$caller", spec.text("kind")).label()
                             }
                         }
                     }.awaitAll()
                 }
                 gate.complete(Unit)
-                val counts = admissions.groupingBy { it.label() }.eachCount()
-                expected.filterKeys { it != "port_calls" }.forEach { (label, count) ->
+                val counts = admissions.groupingBy { it }.eachCount()
+                expected["log_size"]?.let { size -> assertEquals(size, coordinator.state.value.size, "round $round: log size") }
+                expected.filterKeys { it != "port_calls" && it != "log_size" }.forEach { (label, count) ->
                     assertEquals(count, counts[label] ?: 0, "round $round: $label ($counts)")
                 }
                 expected["port_calls"]?.let { calls ->
@@ -176,10 +179,11 @@ class ConformanceTest {
         fun JsonObject.textOrNull(key: String) = get(key)?.text()
         fun JsonObject.flag(key: String) = get(key)?.jsonPrimitive?.boolean
 
-        fun Admission<*>.label() = when (this) {
+        fun Admission<*, *>.label() = when (this) {
             is Admission.Accepted -> "accepted"
             is Admission.Joined -> "joined"
             is Admission.Queued -> "queued"
+            is Admission.Rejected -> "rejected:$reason"
             is Admission.Refused -> when (reason) {
                 Refusal.Busy -> "busy"
                 Refusal.ScopeEnded -> "scope_ended"
@@ -188,11 +192,11 @@ class ConformanceTest {
         }
 
         @Suppress("UNCHECKED_CAST")
-        fun Admission<*>.completion(): Deferred<Completion<String>>? = when (this) {
+        fun Admission<*, *>.completion(): Deferred<Completion<String, String>>? = when (this) {
             is Admission.Accepted -> completion
             is Admission.Joined -> completion
             is Admission.Queued -> completion
-            is Admission.Refused -> null
-        } as Deferred<Completion<String>>?
+            is Admission.Refused, is Admission.Rejected -> null
+        } as Deferred<Completion<String, String>>?
     }
 }

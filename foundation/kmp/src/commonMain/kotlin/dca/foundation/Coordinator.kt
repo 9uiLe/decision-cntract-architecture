@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 
 // 前提の照合、競合の解決、進行状態の確保を一つの同期区間で行う。Core の状態はこの型からだけ変える。
 // Core が個別にロックや atomic な操作を使うと、照合と確保の間に別の操作が入る書き方を許してしまう。
-class Coordinator<S, K : Any>(
+class Coordinator<S, K : Any, E>(
     initial: S,
     private val scope: CoroutineScope,
     private val policyOf: (held: K, incoming: K) -> ConflictPolicy,
@@ -44,13 +44,23 @@ class Coordinator<S, K : Any>(
         true
     }
 
-    fun <R> transact(decide: (S) -> Decision<S, K, R>): Admission<R> {
+    // 操作を始めずに状態だけを変える。照合と更新を、操作の受理と同じ同期区間で行う。
+    fun <R> update(change: (S) -> Pair<S, R>): R = synchronized(lock) {
+        val (next, result) = change(mutableState.value)
+        mutableState.value = next
+        result
+    }
+
+    fun <R> transact(decide: (S) -> Decision<S, K, R, E>): Admission<R, E> {
         val superseded = mutableListOf<Job>()
         var started: Job? = null
         val admission = synchronized(lock) {
             if (!scope.isActive) return Admission.Refused(Refusal.ScopeEnded)
             val decision = decide(mutableState.value)
-            if (decision is Decision.Refuse) return Admission.Refused(decision.reason)
+            if (decision is Decision.Reject) {
+                mutableState.value = decision.change(mutableState.value)
+                return Admission.Rejected(decision.reason)
+            }
             val consumed = (decision as? Decision.Start)?.consumes
             if (consumed != null) {
                 val entry = entries.firstOrNull { it.hold === consumed }
@@ -65,7 +75,7 @@ class Coordinator<S, K : Any>(
                     started = job
                     accepted
                 }
-                is Decision.Refuse -> return Admission.Refused(decision.reason)
+                is Decision.Reject -> return Admission.Rejected(decision.reason)
             }
         }
         superseded.forEach { it.cancel() }
@@ -74,14 +84,14 @@ class Coordinator<S, K : Any>(
     }
 
     private fun <R> resolveConflicts(
-        decision: Decision<S, K, R>,
-        decide: (S) -> Decision<S, K, R>,
+        decision: Decision<S, K, R, E>,
+        decide: (S) -> Decision<S, K, R, E>,
         superseded: MutableList<Job>,
-    ): Admission<R>? {
+    ): Admission<R, E>? {
         val kind = when (decision) {
             is Decision.Start -> decision.kind
             is Decision.Keep -> decision.kind
-            is Decision.Refuse -> return Admission.Refused(decision.reason)
+            is Decision.Reject -> return Admission.Rejected(decision.reason)
         }
         val key = (decision as? Decision.Start)?.key
         val toSupersede = mutableListOf<Entry<K>>()
@@ -90,7 +100,7 @@ class Coordinator<S, K : Any>(
                 ConflictPolicy.RejectNew -> return Admission.Refused(Refusal.Busy)
                 ConflictPolicy.Join -> {
                     @Suppress("UNCHECKED_CAST")
-                    val shared = held.completion as? CompletableDeferred<Completion<R>>
+                    val shared = held.completion as? CompletableDeferred<Completion<R, E>>
                     return if (held.kind == kind && held.key == key && shared != null) {
                         Admission.Joined(shared)
                     } else {
@@ -106,21 +116,21 @@ class Coordinator<S, K : Any>(
             entries.remove(held)
             held.hold?.revoked = true
             @Suppress("UNCHECKED_CAST")
-            (held.completion as? CompletableDeferred<Completion<Any?>>)?.complete(Completion.Interrupted)
+            (held.completion as? CompletableDeferred<Completion<Any?, E>>)?.complete(Completion.Interrupted)
             held.job?.let(superseded::add)
         }
         return null
     }
 
-    private fun <R> keep(decision: Decision.Keep<S, K, R>): Admission<R> {
+    private fun <R> keep(decision: Decision.Keep<S, K, R, E>): Admission<R, E> {
         val hold = Hold()
         entries += Entry(decision.kind, null, null, null, hold)
         mutableState.value = decision.accepted(hold)
         return Admission.Accepted(CompletableDeferred(Completion.Done(decision.result(hold))))
     }
 
-    private fun <R> start(decision: Decision.Start<S, K, R>): Pair<Job, Admission<R>>? {
-        val completion = CompletableDeferred<Completion<R>>()
+    private fun <R> start(decision: Decision.Start<S, K, R, E>): Pair<Job, Admission<R, E>>? {
+        val completion = CompletableDeferred<Completion<R, E>>()
         val running = Running(this, completion)
         val interruption = interruptionOf(decision.kind)
         var produced: Completion.Done<R>? = null
@@ -156,14 +166,15 @@ class Coordinator<S, K : Any>(
     }
 
     // 順に実行する操作は、先の操作が終わってから前提を照合し直す。待つ間に前提が古くなるため。
-    private fun <R> enqueue(held: Entry<K>, decide: (S) -> Decision<S, K, R>): Admission<R> {
+    private fun <R> enqueue(held: Entry<K>, decide: (S) -> Decision<S, K, R, E>): Admission<R, E> {
         val waitFor = held.job ?: return Admission.Refused(Refusal.Busy)
-        val completion = CompletableDeferred<Completion<R>>()
+        val completion = CompletableDeferred<Completion<R, E>>()
         scope.launch {
             waitFor.join()
             completion.complete(
                 when (val retried = transact(decide)) {
                     is Admission.Refused -> Completion.Refused(retried.reason)
+                    is Admission.Rejected -> Completion.Rejected(retried.reason)
                     is Admission.Accepted -> retried.completion.await()
                     is Admission.Joined -> retried.completion.await()
                     is Admission.Queued -> retried.completion.await()

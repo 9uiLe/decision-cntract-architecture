@@ -20,40 +20,42 @@ public enum Refusal: Sendable, Equatable {
     case stale
 }
 
-public enum Completion<R: Sendable>: Sendable {
+public enum Completion<R: Sendable, E: Sendable>: Sendable {
     case done(R)
     case interrupted
     case refused(Refusal)
+    case rejected(E)
 }
 
-public enum Admission<R: Sendable>: Sendable {
-    case accepted(OperationResult<R>)
-    case joined(OperationResult<R>)
-    case queued(OperationResult<R>)
+public enum Admission<R: Sendable, E: Sendable>: Sendable {
+    case accepted(OperationResult<R, E>)
+    case joined(OperationResult<R, E>)
+    case queued(OperationResult<R, E>)
     case refused(Refusal)
+    case rejected(E)
 }
 
 public final class Hold: Sendable {
     init() {}
 }
 
-public final class OperationResult<R: Sendable>: Sendable {
+public final class OperationResult<R: Sendable, E: Sendable>: Sendable {
     private struct Box {
-        var completion: Completion<R>?
-        var waiters: [CheckedContinuation<Completion<R>, Never>] = []
+        var completion: Completion<R, E>?
+        var waiters: [CheckedContinuation<Completion<R, E>, Never>] = []
     }
 
     private let box = OSAllocatedUnfairLock(initialState: Box())
 
     init() {}
 
-    init(_ completion: Completion<R>) {
+    init(_ completion: Completion<R, E>) {
         box.withLock { $0.completion = completion }
     }
 
-    public func value() async -> Completion<R> {
+    public func value() async -> Completion<R, E> {
         await withCheckedContinuation { continuation in
-            let ready: Completion<R>? = box.withLock { box in
+            let ready: Completion<R, E>? = box.withLock { box in
                 if let completion = box.completion { return completion }
                 box.waiters.append(continuation)
                 return nil
@@ -62,8 +64,8 @@ public final class OperationResult<R: Sendable>: Sendable {
         }
     }
 
-    func complete(_ completion: Completion<R>) {
-        let waiters: [CheckedContinuation<Completion<R>, Never>] = box.withLock { box in
+    func complete(_ completion: Completion<R, E>) {
+        let waiters: [CheckedContinuation<Completion<R, E>, Never>] = box.withLock { box in
             guard box.completion == nil else { return [] }
             box.completion = completion
             defer { box.waiters = [] }
@@ -73,8 +75,8 @@ public final class OperationResult<R: Sendable>: Sendable {
     }
 }
 
-public enum Decision<S: Sendable, K: Hashable & Sendable, R: Sendable> {
-    case refuse(Refusal)
+public enum Decision<S: Sendable, K: Hashable & Sendable, R: Sendable, E: Sendable> {
+    case reject(E, change: (S) -> S = { $0 })
     case start(
         kind: K,
         key: (any Hashable & Sendable)?,
