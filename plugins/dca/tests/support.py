@@ -35,6 +35,9 @@ def git(repo, *args):
 def init_repository(path, files=None, message="first"):
     Path(path).mkdir(parents=True, exist_ok=True)
     git(path, "init", "-q", "-b", "main")
+    # commit の後に git が自動の保守処理を裏で始めると、.git の中身がテストと無関係に変わる。
+    git(path, "config", "maintenance.auto", "false")
+    git(path, "config", "gc.auto", "0")
     for name, content in (files or {"README.md": "first\n"}).items():
         target = Path(path) / name
         target.parent.mkdir(parents=True, exist_ok=True)
