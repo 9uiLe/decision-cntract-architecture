@@ -35,19 +35,34 @@ class Coordinator<S, K : Any, E>(
         val hold: Hold?,
     )
 
+    private val projections = mutableListOf<(S) -> Unit>()
+
+    // 公開する状態を、状態の変更と同じ同期区間で作り直す。区間の外で作ると、別の変更と順序が入れ替わる。
+    fun <V> project(view: (S) -> V): StateFlow<V> = synchronized(lock) {
+        val flow = MutableStateFlow(view(mutableState.value))
+        projections += { flow.value = view(it) }
+        flow.asStateFlow()
+    }
+
+    private fun setState(next: S) {
+        if (next === mutableState.value) return
+        mutableState.value = next
+        projections.forEach { it(next) }
+    }
+
     fun isHeld(hold: Hold): Boolean = synchronized(lock) { !hold.revoked && entries.any { it.hold === hold } }
 
     fun release(hold: Hold, next: (S) -> S): Boolean = synchronized(lock) {
         val entry = entries.firstOrNull { it.hold === hold } ?: return false
         entries.remove(entry)
-        mutableState.value = next(mutableState.value)
+        setState(next(mutableState.value))
         true
     }
 
     // 操作を始めずに状態だけを変える。照合と更新を、操作の受理と同じ同期区間で行う。
     fun <R> update(change: (S) -> Pair<S, R>): R = synchronized(lock) {
         val (next, result) = change(mutableState.value)
-        mutableState.value = next
+        setState(next)
         result
     }
 
@@ -58,7 +73,7 @@ class Coordinator<S, K : Any, E>(
             if (!scope.isActive) return Admission.Refused(Refusal.ScopeEnded)
             val decision = decide(mutableState.value)
             if (decision is Decision.Reject) {
-                mutableState.value = decision.change(mutableState.value)
+                setState(decision.change(mutableState.value))
                 return Admission.Rejected(decision.reason)
             }
             val consumed = (decision as? Decision.Start)?.consumes
@@ -125,7 +140,7 @@ class Coordinator<S, K : Any, E>(
     private fun <R> keep(decision: Decision.Keep<S, K, R, E>): Admission<R, E> {
         val hold = Hold()
         entries += Entry(decision.kind, null, null, null, hold)
-        mutableState.value = decision.accepted(hold)
+        setState(decision.accepted(hold))
         return Admission.Accepted(CompletableDeferred(Completion.Done(decision.result(hold))))
     }
 
@@ -145,7 +160,7 @@ class Coordinator<S, K : Any, E>(
         if (job.isCancelled) return null
         val entry = Entry(decision.kind, decision.key, job, completion, null)
         entries += entry
-        mutableState.value = decision.accepted
+        setState(decision.accepted)
         // 保持を外してから完了を知らせる。先に知らせると、直後の操作が終わった操作と競合する。
         job.invokeOnCompletion {
             synchronized(lock) {
@@ -157,7 +172,7 @@ class Coordinator<S, K : Any, E>(
                     completion.complete(Completion.Interrupted)
                     if (stillHeld && interruption != Interruption.RunToCompletion) {
                         val sent = interruption == Interruption.KeepUnknown && running.sent
-                        mutableState.value = decision.interrupted(mutableState.value, sent)
+                        setState(decision.interrupted(mutableState.value, sent))
                     }
                 }
             }
@@ -186,7 +201,7 @@ class Coordinator<S, K : Any, E>(
 
     internal fun settle(marker: Any, next: (S) -> S): Boolean = synchronized(lock) {
         if (entries.none { it.completion === marker }) return false
-        mutableState.value = next(mutableState.value)
+        setState(next(mutableState.value))
         true
     }
 }

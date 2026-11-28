@@ -20,7 +20,7 @@
 +++ b/core/checkin-core/src/commonMain/kotlin/example/checkin/core/CheckInCore.kt
 @@ -1,5 +1,9 @@
  package example.checkin.core
-
+ 
 +import example.eligibility.core.EligibilityAuthority
 +import example.eligibility.core.EligibilityCertificate
 +import example.eligibility.core.Reverification
@@ -28,7 +28,7 @@
  import example.kernel.Clock
  import example.kernel.EpochMillis
  import example.kernel.observeWithTimeout
-@@ -27,6 +31,7 @@
+@@ -27,6 +31,7 @@ private const val CLOSES_AFTER_START_MILLIS = 15L * 60 * 1000
  // 結果は理由を保ったまま受付の拒否として画面へ渡す。参加者ごとに独立して進行し、受付の記録は参加者単位で一件。
  class CheckInCore internal constructor(
      private val source: AdmissionSource,
@@ -36,10 +36,10 @@
      private val port: CheckInPort,
      private val clock: Clock,
      private val newAttemptId: () -> CheckInAttemptId,
-@@ -40,9 +45,20 @@
-
-     val snapshot: StateFlow<CheckInSnapshot> = state.asStateFlow()
-
+@@ -42,9 +47,20 @@ class CheckInCore internal constructor(
+ 
+     val snapshot: StateFlow<CheckInSnapshot> = coordinator.project(::CheckInSnapshot)
+ 
 -    fun checkIn(admission: ReservationAdmission): CheckInAcceptance {
 +    fun checkIn(admission: ReservationAdmission.Open): CheckInAcceptance =
 +        startCheckIn(admission, certificate = null)
@@ -59,7 +59,7 @@
              when (current) {
                  null, is ParticipantCheckIn.NotAdmitted -> null
                  is ParticipantCheckIn.Processing -> CheckInRejection.Busy
-@@ -55,7 +71,7 @@
+@@ -57,7 +73,7 @@ class CheckInCore internal constructor(
      fun retry(ticket: CheckInRetryTicket): CheckInAcceptance {
          val admission = ticket.admission
          val key = CheckInKey(admission.reservation, admission.participant)
@@ -68,7 +68,7 @@
              when (current) {
                  is ParticipantCheckIn.NotCreated -> if (current.retry === ticket) null else CheckInRejection.Stale
                  is ParticipantCheckIn.Processing -> CheckInRejection.Busy
-@@ -83,9 +99,9 @@
+@@ -85,9 +101,9 @@ class CheckInCore internal constructor(
              ) {
                  val next = when (observe(CheckInLookupObservation.Failed) { port.lookup(ticket.attempt) }) {
                      CheckInLookupObservation.Found -> ParticipantCheckIn.CheckedIn
@@ -78,56 +78,55 @@
 -                        ParticipantCheckIn.Unknown(CheckInStatusTicket(ticket.attempt, admission))
 +                        ParticipantCheckIn.Unknown(CheckInStatusTicket(ticket.attempt, admission, ticket.certificate))
                  }
-                 settle(key, operation, next)
+                 settle { it + (key to next) }
              }
-@@ -96,6 +112,7 @@
-     private inline fun begin(
+@@ -97,6 +113,7 @@ class CheckInCore internal constructor(
+     private fun begin(
          key: CheckInKey,
          admission: ReservationAdmission,
 +        certificate: EligibilityCertificate?,
          precondition: (ParticipantCheckIn?) -> CheckInRejection?,
-     ): CheckInAcceptance {
-         val job = synchronized(lock) {
-@@ -118,7 +135,7 @@
-                     settle(key, operation, next)
-                 },
-             ) {
--                proceed(key, operation, admission) { sent = it }
-+                proceed(key, operation, admission, certificate) { sent = it }
+     ): CheckInAcceptance = transact { entries ->
+         val current = entries[key]
+@@ -118,7 +135,7 @@ class CheckInCore internal constructor(
+                 now + (key to next)
+             },
+         ) {
+-            proceed(key, admission) {
++            proceed(key, admission, certificate) {
+                 markSent()
+                 sent = it
              }
-         }
-         return job.startOrReject()
-@@ -135,6 +152,7 @@
+@@ -143,6 +160,7 @@ class CheckInCore internal constructor(
+     private suspend fun Running<Map<CheckInKey, ParticipantCheckIn>>.proceed(
          key: CheckInKey,
-         operation: Long,
          requested: ReservationAdmission,
 +        certificate: EligibilityCertificate?,
          onSending: (CheckInStatusTicket) -> Unit,
      ) {
          val askedAt = clock.now()
-@@ -159,14 +177,15 @@
+@@ -167,14 +185,15 @@ class CheckInCore internal constructor(
          if (current.observedAt < askedAt || current.observedAt > answeredAt) {
-             return deny(key, operation, requested, Denial.ReservationUnconfirmed)
+             return deny(key, requested, Denial.ReservationUnconfirmed)
          }
 -        when (windowAt(admission.start)) {
--            Window.NotYetOpen -> return deny(key, operation, admission, Denial.NotYetOpen)
--            Window.Closed -> return deny(key, operation, admission, Denial.Closed)
+-            Window.NotYetOpen -> return deny(key, admission, Denial.NotYetOpen)
+-            Window.Closed -> return deny(key, admission, Denial.Closed)
 -            Window.Open -> Unit
--        }
 +        val qualificationDenial = when (admission) {
 +            is ReservationAdmission.Open -> if (certificate == null) null else Denial.WrongTarget
 +            is ReservationAdmission.Qualified -> verifyQualification(admission, certificate)
-+        }
-+        if (qualificationDenial != null) return deny(key, operation, admission, qualificationDenial)
-+        windowDenial(windowAt(admission.start))?.let { return deny(key, operation, admission, it) }
-         if (!advance(key, operation, ProcessingStage.Recording)) return
+         }
++        if (qualificationDenial != null) return deny(key, admission, qualificationDenial)
++        windowDenial(windowAt(admission.start))?.let { return deny(key, admission, it) }
+         if (!settle { it + (key to ParticipantCheckIn.Processing(ProcessingStage.Recording)) }) return
          val attempt = newAttemptId()
 -        val statusTicket = CheckInStatusTicket(attempt, admission)
 +        val statusTicket = CheckInStatusTicket(attempt, admission, certificate)
          val next: ParticipantCheckIn = when (
              observe(CheckInCreateObservation.NoResponse) {
                  currentCoroutineContext().ensureActive()
-@@ -175,11 +194,45 @@
+@@ -183,12 +202,46 @@ class CheckInCore internal constructor(
              }
          ) {
              CheckInCreateObservation.Recorded, CheckInCreateObservation.AlreadyRecorded -> ParticipantCheckIn.CheckedIn
@@ -135,9 +134,9 @@
 +            CheckInCreateObservation.NotCreated -> ParticipantCheckIn.NotCreated(CheckInRetryTicket.issue(admission, certificate))
              CheckInCreateObservation.NoResponse -> ParticipantCheckIn.Unknown(statusTicket)
          }
-         settle(key, operation, next)
+         settle { it + (key to next) }
      }
-+
+ 
 +    private suspend fun verifyQualification(
 +        admission: ReservationAdmission.Qualified,
 +        certificate: EligibilityCertificate?,
@@ -171,12 +170,13 @@
 +
 +    private fun EligibilityCertificate.matches(admission: ReservationAdmission.Qualified): Boolean =
 +        participant == admission.participant && kind == admission.kind
-
++
      private fun ReservationAdmission.isFor(key: CheckInKey, requested: ReservationAdmission): Boolean =
          reservation == key.reservation && participant == key.participant && session == requested.session
-@@ -188,13 +241,10 @@
-         settle(key, operation, ParticipantCheckIn.NotAdmitted(denial, admission))
-
+ 
+@@ -197,13 +250,10 @@ class CheckInCore internal constructor(
+     }
+ 
      // 受付開始は含み、受付終了は含まない。
 -    private fun windowAt(start: EpochMillis): Window {
 -        val now = clock.now().value
@@ -190,10 +190,10 @@
 +        now.value >= start.value + CLOSES_AFTER_START_MILLIS -> Window.Closed
 +        else -> Window.Open
      }
-
+ 
      private enum class Window { NotYetOpen, Open, Closed }
-@@ -232,9 +282,10 @@
-
+@@ -228,9 +278,10 @@ class CheckInCore internal constructor(
+ 
  fun createCheckInCore(
      source: AdmissionSource,
 +    eligibility: EligibilityAuthority,

@@ -3,20 +3,20 @@ package example.checkin.core
 import example.kernel.Clock
 import example.kernel.EpochMillis
 import example.kernel.observeWithTimeout
-import example.kernel.registerOperation
 import example.reservation.core.AdmissionLookup
 import example.reservation.core.AdmissionSource
 import example.reservation.core.ReservationAdmission
-import kotlinx.atomicfu.locks.SynchronizedObject
-import kotlinx.atomicfu.locks.synchronized
+import dca.foundation.Admission
+import dca.foundation.ConflictPolicy
+import dca.foundation.Coordinator
+import dca.foundation.Decision
+import dca.foundation.Interruption
+import dca.foundation.Refusal
+import dca.foundation.Running
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
@@ -33,12 +33,14 @@ class CheckInCore internal constructor(
     private val scope: CoroutineScope,
     private val operationTimeout: Duration,
 ) {
-    private val lock = SynchronizedObject()
-    private var lastOperation = 0L
-    private val entries = LinkedHashMap<CheckInKey, Entry>()
-    private val state = MutableStateFlow(CheckInSnapshot(emptyMap()))
+    private val coordinator = Coordinator<Map<CheckInKey, ParticipantCheckIn>, Operation, CheckInRejection>(
+        emptyMap(),
+        scope,
+        ::policyOf,
+        ::interruptionOf,
+    )
 
-    val snapshot: StateFlow<CheckInSnapshot> = state.asStateFlow()
+    val snapshot: StateFlow<CheckInSnapshot> = coordinator.project(::CheckInSnapshot)
 
     fun checkIn(admission: ReservationAdmission): CheckInAcceptance {
         val key = CheckInKey(admission.reservation, admission.participant)
@@ -69,17 +71,17 @@ class CheckInCore internal constructor(
     fun checkStatus(ticket: CheckInStatusTicket): CheckInAcceptance {
         val admission = ticket.admission
         val key = CheckInKey(admission.reservation, admission.participant)
-        val job = synchronized(lock) {
-            if (!scope.isActive) return CheckInAcceptance.Rejected(CheckInRejection.ScopeEnded)
-            val current = entries[key]?.status
+        return transact { entries ->
+            val current = entries[key]
             if (current !is ParticipantCheckIn.Unknown || current.check !== ticket) {
                 val duplicate = current is ParticipantCheckIn.Processing
-                return CheckInAcceptance.Rejected(if (duplicate) CheckInRejection.Busy else CheckInRejection.Stale)
+                return@transact Decision.Reject(if (duplicate) CheckInRejection.Busy else CheckInRejection.Stale)
             }
-            val operation = ++lastOperation
-            scope.registerOperation(
-                accept = { put(key, operation, ParticipantCheckIn.Processing(ProcessingStage.LookingUp)) },
-                interrupted = { settle(key, operation, current) },
+            Decision.Start(
+                kind = Operation.CheckStatus,
+                key = key,
+                accepted = entries + (key to ParticipantCheckIn.Processing(ProcessingStage.LookingUp)),
+                interrupted = { now, _ -> now + (key to current) },
             ) {
                 val next = when (observe(CheckInLookupObservation.Failed) { port.lookup(ticket.attempt) }) {
                     CheckInLookupObservation.Found -> ParticipantCheckIn.CheckedIn
@@ -87,53 +89,59 @@ class CheckInCore internal constructor(
                     CheckInLookupObservation.NotFound, CheckInLookupObservation.Failed ->
                         ParticipantCheckIn.Unknown(CheckInStatusTicket(ticket.attempt, admission))
                 }
-                settle(key, operation, next)
+                settle { it + (key to next) }
             }
         }
-        return job.startOrReject()
     }
 
-    private inline fun begin(
+    private fun begin(
         key: CheckInKey,
         admission: ReservationAdmission,
         precondition: (ParticipantCheckIn?) -> CheckInRejection?,
-    ): CheckInAcceptance {
-        val job = synchronized(lock) {
-            if (!scope.isActive) return CheckInAcceptance.Rejected(CheckInRejection.ScopeEnded)
-            val current = entries[key]?.status
-            precondition(current)?.let { return CheckInAcceptance.Rejected(it) }
-            when (windowAt(admission.start)) {
-                Window.NotYetOpen -> return CheckInAcceptance.Rejected(CheckInRejection.NotYetOpen)
-                Window.Closed -> return CheckInAcceptance.Rejected(CheckInRejection.Closed)
-                Window.Open -> Unit
-            }
-            val operation = ++lastOperation
-            var sent: CheckInStatusTicket? = null
-            scope.registerOperation(
-                accept = { put(key, operation, ParticipantCheckIn.Processing(ProcessingStage.ConfirmingReservation)) },
-                interrupted = {
-                    val next = sent?.let { ParticipantCheckIn.Unknown(it) }
-                        ?: (current as? ParticipantCheckIn.NotCreated)
-                        ?: ParticipantCheckIn.NotAdmitted(Denial.ReservationUnconfirmed, admission)
-                    settle(key, operation, next)
-                },
-            ) {
-                proceed(key, operation, admission) { sent = it }
+    ): CheckInAcceptance = transact { entries ->
+        val current = entries[key]
+        precondition(current)?.let { return@transact Decision.Reject(it) }
+        when (windowAt(admission.start)) {
+            Window.NotYetOpen -> return@transact Decision.Reject(CheckInRejection.NotYetOpen)
+            Window.Closed -> return@transact Decision.Reject(CheckInRejection.Closed)
+            Window.Open -> Unit
+        }
+        var sent: CheckInStatusTicket? = null
+        Decision.Start(
+            kind = Operation.CheckIn,
+            key = key,
+            accepted = entries + (key to ParticipantCheckIn.Processing(ProcessingStage.ConfirmingReservation)),
+            interrupted = { now, _ ->
+                val next = sent?.let { ParticipantCheckIn.Unknown(it) }
+                    ?: (current as? ParticipantCheckIn.NotCreated)
+                    ?: ParticipantCheckIn.NotAdmitted(Denial.ReservationUnconfirmed, admission)
+                now + (key to next)
+            },
+        ) {
+            proceed(key, admission) {
+                markSent()
+                sent = it
             }
         }
-        return job.startOrReject()
     }
 
-    private fun Job?.startOrReject(): CheckInAcceptance {
-        if (this == null) return CheckInAcceptance.Rejected(CheckInRejection.ScopeEnded)
-        start()
-        return CheckInAcceptance.Accepted
+    private fun transact(
+        decide: (Map<CheckInKey, ParticipantCheckIn>) -> Decision<Map<CheckInKey, ParticipantCheckIn>, Operation, Unit, CheckInRejection>,
+    ): CheckInAcceptance = when (val admission = coordinator.transact(decide)) {
+        is Admission.Accepted, is Admission.Joined, is Admission.Queued -> CheckInAcceptance.Accepted
+        is Admission.Rejected -> CheckInAcceptance.Rejected(admission.reason)
+        is Admission.Refused -> CheckInAcceptance.Rejected(
+            when (admission.reason) {
+                Refusal.Busy -> CheckInRejection.Busy
+                Refusal.ScopeEnded -> CheckInRejection.ScopeEnded
+                Refusal.Stale -> CheckInRejection.Stale
+            },
+        )
     }
 
     // 照会中に受付時間が終わる場合があるため、受付作成前に時刻を確認し直す。
-    private suspend fun proceed(
+    private suspend fun Running<Map<CheckInKey, ParticipantCheckIn>>.proceed(
         key: CheckInKey,
-        operation: Long,
         requested: ReservationAdmission,
         onSending: (CheckInStatusTicket) -> Unit,
     ) {
@@ -151,20 +159,20 @@ class CheckInCore internal constructor(
         val current = when (lookup) {
             is AdmissionLookup.Valid -> lookup.admission
             is AdmissionLookup.Unavailable ->
-                return deny(key, operation, requested, Denial.ReservationUnavailable(lookup.reason))
-            AdmissionLookup.Unconfirmed -> return deny(key, operation, requested, Denial.ReservationUnconfirmed)
+                return deny(key, requested, Denial.ReservationUnavailable(lookup.reason))
+            AdmissionLookup.Unconfirmed -> return deny(key, requested, Denial.ReservationUnconfirmed)
         }
         val admission = current.record
-        if (!admission.isFor(key, requested)) return deny(key, operation, requested, Denial.WrongTarget)
+        if (!admission.isFor(key, requested)) return deny(key, requested, Denial.WrongTarget)
         if (current.observedAt < askedAt || current.observedAt > answeredAt) {
-            return deny(key, operation, requested, Denial.ReservationUnconfirmed)
+            return deny(key, requested, Denial.ReservationUnconfirmed)
         }
         when (windowAt(admission.start)) {
-            Window.NotYetOpen -> return deny(key, operation, admission, Denial.NotYetOpen)
-            Window.Closed -> return deny(key, operation, admission, Denial.Closed)
+            Window.NotYetOpen -> return deny(key, admission, Denial.NotYetOpen)
+            Window.Closed -> return deny(key, admission, Denial.Closed)
             Window.Open -> Unit
         }
-        if (!advance(key, operation, ProcessingStage.Recording)) return
+        if (!settle { it + (key to ParticipantCheckIn.Processing(ProcessingStage.Recording)) }) return
         val attempt = newAttemptId()
         val statusTicket = CheckInStatusTicket(attempt, admission)
         val next: ParticipantCheckIn = when (
@@ -178,14 +186,15 @@ class CheckInCore internal constructor(
             CheckInCreateObservation.NotCreated -> ParticipantCheckIn.NotCreated(CheckInRetryTicket.issue(admission))
             CheckInCreateObservation.NoResponse -> ParticipantCheckIn.Unknown(statusTicket)
         }
-        settle(key, operation, next)
+        settle { it + (key to next) }
     }
 
     private fun ReservationAdmission.isFor(key: CheckInKey, requested: ReservationAdmission): Boolean =
         reservation == key.reservation && participant == key.participant && session == requested.session
 
-    private fun deny(key: CheckInKey, operation: Long, admission: ReservationAdmission, denial: Denial) =
-        settle(key, operation, ParticipantCheckIn.NotAdmitted(denial, admission))
+    private fun Running<Map<CheckInKey, ParticipantCheckIn>>.deny(key: CheckInKey, admission: ReservationAdmission, denial: Denial) {
+        settle { it + (key to ParticipantCheckIn.NotAdmitted(denial, admission)) }
+    }
 
     // 受付開始は含み、受付終了は含まない。
     private fun windowAt(start: EpochMillis): Window {
@@ -199,35 +208,22 @@ class CheckInCore internal constructor(
 
     private enum class Window { NotYetOpen, Open, Closed }
 
-    private fun advance(key: CheckInKey, operation: Long, stage: ProcessingStage): Boolean = synchronized(lock) {
-        if (entries[key]?.operation != operation) return@synchronized false
-        put(key, operation, ParticipantCheckIn.Processing(stage))
-        true
-    }
-
-    // 応答は、その操作がいまも現在の処理であるときにだけ反映する。
-    private fun settle(key: CheckInKey, operation: Long, next: ParticipantCheckIn) {
-        synchronized(lock) {
-            val current = entries[key]
-            if (current == null || current.operation != operation || current.status !is ParticipantCheckIn.Processing) return
-            entries[key] = Entry(operation, next)
-            publish()
-        }
-    }
-
-    private fun put(key: CheckInKey, operation: Long, status: ParticipantCheckIn) {
-        entries[key] = Entry(operation, status)
-        publish()
-    }
-
-    private fun publish() {
-        state.value = CheckInSnapshot(entries.mapValues { it.value.status })
-    }
-
     private suspend fun <T> observe(unconfirmed: T, call: suspend () -> T): T =
         observeWithTimeout(operationTimeout, unconfirmed, call)
 
-    private class Entry(val operation: Long, val status: ParticipantCheckIn)
+    // 予約と参加者の組ごとに独立して進める。同じ組の重複は受付の判断が Busy として断る。
+    private fun policyOf(held: Operation, incoming: Operation): ConflictPolicy = when (held) {
+        Operation.CheckIn, Operation.CheckStatus -> when (incoming) {
+            Operation.CheckIn, Operation.CheckStatus -> ConflictPolicy.Both
+        }
+    }
+
+    private fun interruptionOf(operation: Operation): Interruption = when (operation) {
+        Operation.CheckIn -> Interruption.KeepUnknown
+        Operation.CheckStatus -> Interruption.Release
+    }
+
+    private enum class Operation { CheckIn, CheckStatus }
 }
 
 fun createCheckInCore(

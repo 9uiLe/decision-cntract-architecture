@@ -53,7 +53,7 @@
         ":eligibility-core:compileKotlinJvm"
       ],
       "diagnostics": [
-        "e:\\ core/eligibility\\-core/src/commonMain/kotlin/example/eligibility/core/EligibilityCore\\.kt:76:13\\ \\[NO_ELSE_IN_WHEN\\].*",
+        "e:\\ core/eligibility\\-core/src/commonMain/kotlin/example/eligibility/core/EligibilityCore\\.kt:82:13\\ \\[NO_ELSE_IN_WHEN\\].*",
         "e:\\ core/eligibility\\-core/src/commonMain/kotlin/example/eligibility/core/EligibilityCore\\.kt:102:9\\ \\[NO_ELSE_IN_WHEN\\].*"
       ]
     },

@@ -4,14 +4,14 @@ import example.kernel.Clock
 import example.kernel.EpochMillis
 import example.kernel.ParticipantId
 import example.kernel.observeWithTimeout
-import example.kernel.registerOperation
-import kotlinx.atomicfu.locks.SynchronizedObject
-import kotlinx.atomicfu.locks.synchronized
+import dca.foundation.Admission
+import dca.foundation.ConflictPolicy
+import dca.foundation.Coordinator
+import dca.foundation.Decision
+import dca.foundation.Interruption
+import dca.foundation.Refusal
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlin.time.Duration
 
 // 資格の有無・期限・確認の進行は、(参加者, 資格の種別) ごとにここだけが持つ。
@@ -22,53 +22,59 @@ class EligibilityCore internal constructor(
     private val scope: CoroutineScope,
     private val operationTimeout: Duration,
 ) : EligibilityAuthority {
-    private val lock = SynchronizedObject()
-    private var lastOperation = 0L
-    private val entries = LinkedHashMap<EligibilityKey, Entry>()
-    private val state = MutableStateFlow(EligibilitySnapshot(emptyMap()))
+    private val coordinator = Coordinator<Map<EligibilityKey, Entry>, Operation, EligibilityRequestRejection>(
+        emptyMap(),
+        scope,
+        ::policyOf,
+        ::interruptionOf,
+    )
 
-    override val snapshot: StateFlow<EligibilitySnapshot> = state.asStateFlow()
+    // 期限切れの判定は公開する時点の時刻で行う。そのため記録そのものではなく、記録から作った状態を公開する。
+    override val snapshot: StateFlow<EligibilitySnapshot> =
+        coordinator.project { entries -> EligibilitySnapshot(entries.mapValues { it.value.toStatus() }) }
 
     override fun status(participant: ParticipantId, kind: QualificationKind): EligibilityStatus =
-        synchronized(lock) { entries[EligibilityKey(participant, kind)].toStatus() }
+        coordinator.state.value[EligibilityKey(participant, kind)].toStatus()
 
     override fun request(participant: ParticipantId, kind: QualificationKind): EligibilityRequestAcceptance {
         val key = EligibilityKey(participant, kind)
-        val job = synchronized(lock) {
-            if (!scope.isActive) return EligibilityRequestAcceptance.Rejected(EligibilityRequestRejection.ScopeEnded)
-            if (entries[key] is Entry.Checking) return EligibilityRequestAcceptance.Rejected(EligibilityRequestRejection.Busy)
-            val operation = ++lastOperation
-            scope.registerOperation(
-                accept = {
-                    entries[key] = Entry.Checking(operation)
-                    publish()
-                },
-                interrupted = { settle(key, operation, QualificationObservation.Unavailable) },
+        val admission = coordinator.transact { entries ->
+            if (entries[key] is Entry.Checking) return@transact Decision.Reject(EligibilityRequestRejection.Busy)
+            Decision.Start(
+                kind = Operation.Check,
+                key = key,
+                accepted = entries + (key to Entry.Checking),
+                interrupted = { now, _ -> now.settled(key, QualificationObservation.Unavailable) },
             ) {
                 val observation = observe(QualificationObservation.Unavailable) { port.fetch(participant, kind) }
-                settle(key, operation, observation)
+                settle { it.settled(key, observation) }
             }
-        } ?: return EligibilityRequestAcceptance.Rejected(EligibilityRequestRejection.ScopeEnded)
-        job.start()
-        return EligibilityRequestAcceptance.Accepted
+        }
+        return when (admission) {
+            is Admission.Accepted, is Admission.Joined, is Admission.Queued -> EligibilityRequestAcceptance.Accepted
+            is Admission.Rejected -> EligibilityRequestAcceptance.Rejected(admission.reason)
+            is Admission.Refused -> EligibilityRequestAcceptance.Rejected(
+                when (admission.reason) {
+                    Refusal.Busy, Refusal.Stale -> EligibilityRequestRejection.Busy
+                    Refusal.ScopeEnded -> EligibilityRequestRejection.ScopeEnded
+                },
+            )
+        }
     }
 
     override suspend fun verify(certificates: List<EligibilityCertificate>): Reverification {
         val keys = certificates.map { EligibilityKey(it.participant, it.kind) }
         if (keys.toSet().size != keys.size) return Reverification.Failed(ReverificationFailure.TargetMismatch)
-        val previous = synchronized(lock) { keys.map(entries::get) }
+        val previous = coordinator.state.value.let { entries -> keys.map(entries::get) }
         val observations = keys.map { key -> observe(QualificationObservation.Unavailable) { port.fetch(key.participant, key.kind) } }
         val decidedAt = clock.now()
-        synchronized(lock) {
-            var updated = false
-            keys.forEachIndexed { index, key ->
+        coordinator.update { entries ->
+            val replaced = keys.withIndex().filter { (index, key) ->
                 val before = previous[index]
-                if (entries[key] === before && before !is Entry.Checking) {
-                    entries[key] = Entry.Settled(outcomeOf(key, observations[index], decidedAt))
-                    updated = true
-                }
+                entries[key] === before && before !is Entry.Checking
             }
-            if (updated) publish()
+            if (replaced.isEmpty()) return@update entries to Unit
+            entries + replaced.map { (index, key) -> key to Entry.Settled(outcomeOf(key, observations[index], decidedAt)) } to Unit
         }
         val refreshed = mutableListOf<EligibilityCertificate>()
         for ((index, certificate) in certificates.withIndex()) {
@@ -85,14 +91,8 @@ class EligibilityCore internal constructor(
         return Reverification.Verified(refreshed)
     }
 
-    private fun settle(key: EligibilityKey, operation: Long, observation: QualificationObservation) {
-        synchronized(lock) {
-            val current = entries[key]
-            if (current !is Entry.Checking || current.operation != operation) return
-            entries[key] = Entry.Settled(outcomeOf(key, observation))
-            publish()
-        }
-    }
+    private fun Map<EligibilityKey, Entry>.settled(key: EligibilityKey, observation: QualificationObservation) =
+        this + (key to Entry.Settled(outcomeOf(key, observation)))
 
     private fun outcomeOf(
         key: EligibilityKey,
@@ -125,15 +125,24 @@ class EligibilityCore internal constructor(
         )
     }
 
-    private fun publish() {
-        state.value = EligibilitySnapshot(entries.mapValues { it.value.toStatus() })
-    }
-
     private suspend fun <T> observe(unconfirmed: T, call: suspend () -> T): T =
         observeWithTimeout(operationTimeout, unconfirmed, call)
 
+    // 参加者と資格の種別の組ごとに独立して確認する。同じ組の重複は受付の判断が Busy として断る。
+    private fun policyOf(held: Operation, incoming: Operation): ConflictPolicy = when (held) {
+        Operation.Check -> when (incoming) {
+            Operation.Check -> ConflictPolicy.Both
+        }
+    }
+
+    private fun interruptionOf(operation: Operation): Interruption = when (operation) {
+        Operation.Check -> Interruption.Release
+    }
+
+    private enum class Operation { Check }
+
     private sealed interface Entry {
-        class Checking(val operation: Long) : Entry
+        data object Checking : Entry
         class Settled(val outcome: EligibilityOutcome) : Entry
     }
 }
