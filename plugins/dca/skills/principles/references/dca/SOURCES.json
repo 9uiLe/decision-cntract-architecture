@@ -40,7 +40,7 @@
     {
       "copy": "operation-policy.md",
       "source": "docs/operation-policy.md",
-      "sha256": "281177c17664defff1ee3915108a0141986e544195666c6f5c59723d8e9cf9ef"
+      "sha256": "08827b8a3b2cb47cc09f93aad6ec7de0c92ec962c4acbb3e22249329f2ec3984"
     },
     {
       "copy": "spec-change-guidance.md",

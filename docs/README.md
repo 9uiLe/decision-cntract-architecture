@@ -18,6 +18,7 @@
 | モバイル版で判断を持つ箇所 | [モバイルアプリへの適用](mobile-app/architecture.md) · [3つの Core の判断契約と依存関係](mobile-app/core-contracts.md) |
 | 受理、完了、競合、外部操作の条件 | [Core の操作保証と実行規則](mobile-app/operation-execution.md) |
 | 操作ごとに宣言すること、競合の表、並行処理 | [操作の宣言と並行処理](operation-policy.md) |
+| 宣言を実行する KMP の基盤と適合シナリオ | [KMP の基盤](operation-policy.md#kmp-の基盤) · [foundation/kmp](../foundation/kmp) |
 | 確認済みの値を使える条件と時点 | [判断済みの値が使える時点](mobile-app/contract-evidence.md) |
 | 同じ表示で操作券や実行先が変わる場合 | [画面操作の更新](mobile-app/ui-operation-updates.md) |
 | 業務と画面の流れ | [参加資格](mobile-app/qualification.md) · [予約の作成・照会・取消](mobile-app/screens.md#予約の作成照会取消) · [来場受付](mobile-app/check-in.md) · [画面と操作](mobile-app/screens.md) |
