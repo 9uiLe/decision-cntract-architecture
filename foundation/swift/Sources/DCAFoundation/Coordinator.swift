@@ -1,0 +1,236 @@
+import os
+
+// 前提の照合、競合の解決、進行状態の確保を一つの同期区間で行う。Core の状態はこの型からだけ変える。
+// Core が個別にロックや actor を使うと、await をまたいで照合と確保が離れる書き方を許してしまう。
+public final class Coordinator<S: Sendable, K: Hashable & Sendable>: Sendable {
+    private final class Entry: Sendable {
+        let kind: K
+        let key: (any Hashable & Sendable)?
+        let result: (any Sendable)?
+        let hold: Hold?
+        let task = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
+
+        init(kind: K, key: (any Hashable & Sendable)?, result: (any Sendable)?, hold: Hold?) {
+            self.kind = kind
+            self.key = key
+            self.result = result
+            self.hold = hold
+        }
+    }
+
+    private enum Step<R: Sendable> {
+        case finished(Admission<R>)
+        case launch(Entry, OperationResult<R>, Running<S>, Decision<S, K, R>)
+    }
+
+    private struct Inner {
+        var state: S
+        var entries: [Entry] = []
+        var revoked: Set<ObjectIdentifier> = []
+    }
+
+    private let inner: OSAllocatedUnfairLock<Inner>
+    private let scope: ExecutionScope
+    private let policyOf: @Sendable (_ held: K, _ incoming: K) -> ConflictPolicy
+    private let interruptionOf: @Sendable (K) -> Interruption
+
+    public init(
+        initial: S,
+        scope: ExecutionScope,
+        policy: @escaping @Sendable (_ held: K, _ incoming: K) -> ConflictPolicy,
+        interruption: @escaping @Sendable (K) -> Interruption
+    ) {
+        inner = OSAllocatedUnfairLock(initialState: Inner(state: initial))
+        self.scope = scope
+        policyOf = policy
+        interruptionOf = interruption
+    }
+
+    public var snapshot: S { inner.withLock { $0.state } }
+
+    public func isHeld(_ hold: Hold) -> Bool {
+        inner.withLock { inner in
+            !inner.revoked.contains(ObjectIdentifier(hold)) && inner.entries.contains { $0.hold === hold }
+        }
+    }
+
+    @discardableResult
+    public func release(_ hold: Hold, _ next: (S) -> S) -> Bool {
+        inner.withLockUnchecked { inner in
+            guard let index = inner.entries.firstIndex(where: { $0.hold === hold }) else { return false }
+            inner.entries.remove(at: index)
+            inner.state = next(inner.state)
+            return true
+        }
+    }
+
+    public func transact<R: Sendable>(_ decide: @escaping @Sendable (S) -> Decision<S, K, R>) -> Admission<R> {
+        var superseded: [Entry] = []
+        let step: Step<R> = inner.withLockUnchecked { inner in
+            guard scope.isActive else { return .finished(.refused(.scopeEnded)) }
+            let decision = decide(inner.state)
+            let kind: K
+            var key: (any Hashable & Sendable)?
+            switch decision {
+            case let .refuse(reason):
+                return .finished(.refused(reason))
+            case let .start(startKind, startKey, _, _, consumes, _):
+                kind = startKind
+                key = startKey
+                if let consumes {
+                    guard let index = inner.entries.firstIndex(where: { $0.hold === consumes }),
+                          !inner.revoked.contains(ObjectIdentifier(consumes))
+                    else { return .finished(.refused(.stale)) }
+                    inner.entries.remove(at: index)
+                }
+            case let .keep(keepKind, _, _):
+                kind = keepKind
+            }
+            for held in inner.entries {
+                switch policyOf(held.kind, kind) {
+                case .rejectNew:
+                    return .finished(.refused(.busy))
+                case .join:
+                    if held.kind == kind, sameKey(held.key, key), let shared = held.result as? OperationResult<R> {
+                        return .finished(.joined(shared))
+                    }
+                    return .finished(.refused(.busy))
+                case .enqueue:
+                    guard let waitFor = held.result as? any Awaitable else { return .finished(.refused(.busy)) }
+                    return .finished(enqueue(after: waitFor, decide))
+                case .preferNew:
+                    superseded.append(held)
+                case .both:
+                    break
+                }
+            }
+            for held in superseded {
+                inner.entries.removeAll { $0 === held }
+                if let hold = held.hold { inner.revoked.insert(ObjectIdentifier(hold)) }
+                (held.result as? any Interruptible)?.interrupt()
+            }
+            switch decision {
+            case .refuse:
+                return .finished(.refused(.busy))
+            case let .keep(keepKind, accepted, result):
+                let hold = Hold()
+                inner.entries.append(Entry(kind: keepKind, key: nil, result: nil, hold: hold))
+                inner.state = accepted(hold)
+                return .finished(.accepted(OperationResult(.done(result(hold)))))
+            case let .start(startKind, startKey, accepted, _, _, _):
+                let result = OperationResult<R>()
+                let entry = Entry(kind: startKind, key: startKey, result: result, hold: nil)
+                inner.entries.append(entry)
+                inner.state = accepted
+                let running = Running<S> { [weak self] next in
+                    self?.settle(entry, next) ?? false
+                }
+                return .launch(entry, result, running, decision)
+            }
+        }
+        superseded.forEach { held in held.task.withLock { $0 }?.cancel() }
+        switch step {
+        case let .finished(admission):
+            return admission
+        case let .launch(entry, result, running, decision):
+            launch(entry, result, running, decision)
+            return .accepted(result)
+        }
+    }
+
+    private func launch<R: Sendable>(_ entry: Entry, _ result: OperationResult<R>, _ running: Running<S>, _ decision: Decision<S, K, R>) {
+        guard case let .start(kind, _, _, interrupted, _, run) = decision else { return }
+        let interruption = interruptionOf(kind)
+        let task = Task { [self] in
+            var produced: R?
+            do {
+                if interruption == .runToCompletion {
+                    produced = try await Task { try await run(running) }.value
+                } else {
+                    produced = try await run(running)
+                }
+            } catch {}
+            finish(entry, result, produced, interruption, interrupted, running)
+        }
+        entry.task.withLock { $0 = task }
+        let superseded = inner.withLock { inner in !inner.entries.contains { $0 === entry } }
+        if superseded || !scope.register(ObjectIdentifier(entry), task) {
+            task.cancel()
+        }
+    }
+
+    // 保持を外すのと同じ同期区間で完了を知らせる。区間の外で先に知らせると、待っていた側の直後の操作が
+    // 終わった操作と競合する。Swift では待っていた側が別の実行単位で再開するため、この誤りはテストで
+    // ほとんど再現しない。順序はテストではなくこの構造で守る。
+    private func finish<R: Sendable>(
+        _ entry: Entry,
+        _ result: OperationResult<R>,
+        _ produced: R?,
+        _ interruption: Interruption,
+        _ interrupted: @Sendable (S, Bool) -> S,
+        _ running: Running<S>
+    ) {
+        scope.unregister(ObjectIdentifier(entry))
+        let sent = interruption == .keepUnknown && running.sent
+        inner.withLockUnchecked { inner in
+            let stillHeld = inner.entries.contains { $0 === entry }
+            inner.entries.removeAll { $0 === entry }
+            if produced == nil, stillHeld, interruption != .runToCompletion {
+                inner.state = interrupted(inner.state, sent)
+            }
+            if let produced {
+                result.complete(.done(produced))
+            } else {
+                result.complete(.interrupted)
+            }
+        }
+    }
+
+    // 順に実行する操作は、先の操作が終わってから前提を照合し直す。待つ間に前提が古くなるため。
+    private func enqueue<R: Sendable>(after held: any Awaitable, _ decide: @escaping @Sendable (S) -> Decision<S, K, R>) -> Admission<R> {
+        let result = OperationResult<R>()
+        Task { [self] in
+            await held.wait()
+            switch transact(decide) {
+            case let .refused(reason): result.complete(.refused(reason))
+            case let .accepted(next), let .joined(next), let .queued(next): result.complete(await next.value())
+            }
+        }
+        return .queued(result)
+    }
+
+    // 応答は、その操作がいまも保持されているときだけ反映する。破棄された操作の遅い応答は捨てる。
+    private func settle(_ entry: Entry, _ next: @Sendable (S) -> S) -> Bool {
+        inner.withLockUnchecked { inner in
+            guard inner.entries.contains(where: { $0 === entry }) else { return false }
+            inner.state = next(inner.state)
+            return true
+        }
+    }
+}
+
+private func sameKey(_ lhs: (any Hashable & Sendable)?, _ rhs: (any Hashable & Sendable)?) -> Bool {
+    switch (lhs, rhs) {
+    case (nil, nil): true
+    case let (lhs?, rhs?): AnyHashable(lhs) == AnyHashable(rhs)
+    default: false
+    }
+}
+
+protocol Awaitable: Sendable {
+    func wait() async
+}
+
+protocol Interruptible: Sendable {
+    func interrupt()
+}
+
+extension OperationResult: Awaitable, Interruptible {
+    func wait() async {
+        _ = await value()
+    }
+
+    func interrupt() {
+        complete(.interrupted)
+    }
+}
