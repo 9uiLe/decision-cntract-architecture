@@ -72,7 +72,7 @@ Swift は macOS で `examples/reservation-ios/Tools/check.sh` を使う。今回
 | 課題 | 未対応を検出した箇所 | 対応後と変更範囲 |
 | --- | --- | --- |
 | [H](../experiments/h-suspended-qualification.md) | 予約前の判断、資格の観測を解釈する2箇所、画面への変換と拒否理由の表示に `NO_ELSE_IN_WHEN` | 一時停止中の予約作成は0回。成立済み予約は受付可能。予約の送信処理と来場受付 Core を維持 |
-| [I](../experiments/i-check-in-qualification.md) | 成立時の参加者情報だけを渡す `ReservationViewModel.kt:74:116` に `ARGUMENT_TYPE_MISMATCH`。拒否理由を表示する `Messages.kt:93:45` に `NO_ELSE_IN_WHEN` | 来場時に資格がある A だけを受付。別人・別種別、未取得、期限切れ、確認不能を区別。資格不要で成立した予約の受付、参加資格 Core の判定、予約 Core の成立・取消を維持 |
+| [I](../experiments/i-check-in-qualification.md) | 成立時の参加者情報だけを渡す `ReservationViewModel.kt:74:116` に `ARGUMENT_TYPE_MISMATCH`。拒否理由を表示する `Messages.kt:95:45` に `NO_ELSE_IN_WHEN` | 来場時に資格がある A だけを受付。別人・別種別、未取得、期限切れ、確認不能を区別。資格不要で成立した予約の受付、参加資格 Core の判定、予約 Core の成立・取消を維持 |
 | [J](../experiments/j-suspended-reservation.md) | `ReservationCore.admission`、その修正後の `Messages.unavailableMessage` に `NO_ELSE_IN_WHEN` | 停止前の受付と予約履歴を保持し、停止後の新規受付は作成しない。期限内の取消は可能。来場受付と参加資格の Core を維持 |
 | [K](../experiments/k-required-qualification.md) | `ReservationViewModel.confirm` に残した従来の資格不要の呼び出し2件に `UNRESOLVED_REFERENCE` | 通常回の新規予約に「基礎安全講習修了」を要求。旧予約の成立履歴と受付を維持。参加資格と来場受付の Core の実装を維持 |
 | [L](../experiments/l-qualification-wire-format.md) | `QualificationWire.kt` と `Simulator.kt` に残した旧フィールドの名前付き引数に `NAMED_PARAMETER_NOT_FOUND` と `NO_VALUE_FOR_PARAMETER` | 旧形式と新形式の入力をそれぞれ同じ資格・有効期限に変換。版の取り違え、未知のコード、不正な期限は有効と判断しない。差分は Adapter とそのテスト内 |
