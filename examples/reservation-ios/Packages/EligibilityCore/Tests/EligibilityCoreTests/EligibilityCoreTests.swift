@@ -88,8 +88,8 @@ private func isExpired(_ outcome: EligibilityOutcome?) -> Bool {
     return false
 }
 
-private func certificate(_ outcome: EligibilityOutcome?) -> EligibilityCertificate? {
-    if case .eligible(let certificate)? = outcome { return certificate }
+private func proof(_ outcome: EligibilityOutcome?) -> EligibilityProof? {
+    if case .eligible(let proof)? = outcome { return proof }
     return nil
 }
 
@@ -100,7 +100,7 @@ struct EligibilityCoreTests {
         f.service.set(alice, .held(expiresAt: EpochMillis(1_000)))
         _ = f.core.request(participant: alice, kind: kind)
         await f.settled(alice)
-        #expect(certificate(f.outcome(alice)) != nil)
+        #expect(proof(f.outcome(alice)) != nil)
         f.clock.set(EpochMillis(1_000))
         #expect(isExpired(f.outcome(alice)))
     }
@@ -147,12 +147,12 @@ struct EligibilityCoreTests {
         #expect(f.service.fetches == 1)
     }
 
-    @Test func 発行した証明書は確認した時点を記録し再確認で再発行すると新しい時点になる() async {
+    @Test func 発行したProofは確認した時点を記録し再確認で再発行すると新しい時点になる() async {
         let f = Fixture(now: 100)
         f.service.set(alice, .held(expiresAt: EpochMillis(10_000)))
         _ = f.core.request(participant: alice, kind: kind)
         await f.settled(alice)
-        let first = certificate(f.outcome(alice))
+        let first = proof(f.outcome(alice))
         #expect(first?.checkedAt == EpochMillis(100))
         f.clock.set(EpochMillis(500))
         guard let first, case .verified(let verified) = await f.core.verify([first]) else {
@@ -167,13 +167,13 @@ struct EligibilityCoreTests {
         for who in [alice, bob] { f.service.set(who, .held(expiresAt: EpochMillis(1_000))) }
         for who in [alice, bob] { _ = f.core.request(participant: who, kind: kind) }
         await f.settled(alice, bob)
-        let certificates = [alice, bob].compactMap { certificate(f.outcome($0)) }
+        let proofs = [alice, bob].compactMap { proof(f.outcome($0)) }
         let clock = f.clock
         f.service.onFetch { participant, _ in
             if participant == bob { clock.set(EpochMillis(1_000)) }
             return nil
         }
-        guard case .failed(.expired) = await f.core.verify(certificates) else {
+        guard case .failed(.expired) = await f.core.verify(proofs) else {
             Issue.record("全観測の後の時刻で期限切れと判定するはず")
             return
         }
@@ -184,7 +184,7 @@ struct EligibilityCoreTests {
         f.service.set(alice, .held(expiresAt: EpochMillis(1_000)))
         _ = f.core.request(participant: alice, kind: kind)
         await f.settled(alice)
-        guard let issued = certificate(f.outcome(alice)) else { Issue.record("発行されるはず"); return }
+        guard let issued = proof(f.outcome(alice)) else { Issue.record("発行されるはず"); return }
         f.service.set(alice, .notHeld)
         guard case .failed(.notHeld) = await f.core.verify([issued]) else { Issue.record("未取得で拒否するはず"); return }
         f.service.set(alice, .unavailable)
@@ -195,24 +195,24 @@ struct EligibilityCoreTests {
         }
     }
 
-    @Test func 再確認が返す証明書は全員が同じ判定時刻である() async {
+    @Test func 再確認が返すProofは全員が同じ判定時刻である() async {
         let f = Fixture()
         for who in [alice, bob] { f.service.set(who, .held(expiresAt: EpochMillis(5_000))) }
         for who in [alice, bob] { _ = f.core.request(participant: who, kind: kind) }
         await f.settled(alice, bob)
-        let issued = [alice, bob].compactMap { certificate(f.outcome($0)) }
+        let issued = [alice, bob].compactMap { proof(f.outcome($0)) }
         f.clock.set(EpochMillis(2_000))
         guard case .verified(let verified) = await f.core.verify(issued) else { Issue.record("再確認は成立するはず"); return }
         #expect(Set(verified.map(\.checkedAt)) == [EpochMillis(2_000)])
         #expect(verified.count == 2)
     }
 
-    @Test func 同じ対象の再確認が逆順に完了しても各照会で証明し先に更新された公開状態を保つ() async throws {
+    @Test func 同じ対象の再確認が逆順に完了しても各照会からProofを発行し先に更新された公開状態を保つ() async throws {
         let f = Fixture()
         f.service.set(alice, .held(expiresAt: EpochMillis(9_000)))
         #expect(f.core.request(participant: alice, kind: kind) == .accepted)
         await f.settled(alice)
-        let issued = try #require(certificate(f.outcome(alice)))
+        let issued = try #require(proof(f.outcome(alice)))
 
         let firstStarted = Deferred<Bool>()
         let firstResponse = Deferred<QualificationObservation>()
@@ -232,18 +232,18 @@ struct EligibilityCoreTests {
         f.clock.set(EpochMillis(3_000))
         firstResponse.complete(.held(expiresAt: EpochMillis(6_000)))
         guard case .verified(let earlier) = await first, case .verified(let later) = second else {
-            Issue.record("両方の再確認が照会した結果から証明書を発行するはず")
+            Issue.record("両方の再確認が照会した結果から Proof を発行するはず")
             return
         }
         #expect(earlier.map(\.checkedAt) == [EpochMillis(3_000)])
         #expect(later.map(\.checkedAt) == [EpochMillis(2_000)])
-        #expect(certificate(f.outcome(alice))?.checkedAt == EpochMillis(2_000))
+        #expect(proof(f.outcome(alice))?.checkedAt == EpochMillis(2_000))
         let key = EligibilityKey(participant: alice, kind: kind)
         guard case .settled(let published)? = f.core.snapshot.statuses[key] else {
             Issue.record("公開状態が確定しているはず")
             return
         }
-        #expect(certificate(published)?.checkedAt == EpochMillis(2_000))
+        #expect(proof(published)?.checkedAt == EpochMillis(2_000))
         f.clock.set(EpochMillis(4_000))
         #expect(isExpired(f.outcome(alice)))
     }

@@ -2,8 +2,8 @@
 import EligibilityCore
 import Kernel
 
-func forge() -> EligibilityCertificate {
-    EligibilityCertificate(
+func forge() -> EligibilityProof {
+    EligibilityProof(
         participant: ParticipantId("alice"), kind: QualificationKind(id: "k"), checkedAt: EpochMillis(0), expiresAt: EpochMillis(1)
     )
 }

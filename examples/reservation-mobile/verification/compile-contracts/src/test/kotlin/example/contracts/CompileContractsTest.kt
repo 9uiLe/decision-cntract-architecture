@@ -1,8 +1,8 @@
 package example.contracts
 
-import example.checkin.core.CheckInRetryTicket
-import example.reservation.core.ConfirmedDraft
-import example.reservation.core.RetryTicket
+import example.checkin.core.RetryCheckInCapability
+import example.reservation.core.ConfirmedDraftProof
+import example.reservation.core.RetryReservationCapability
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
@@ -75,10 +75,10 @@ class CompileContractsTest {
     @Test
     fun `発行口は Java ソースから呼び出せない`() {
         val issuers = listOf(
-            ConfirmedDraft.Open.Companion::class.java,
-            ConfirmedDraft.Qualified.Companion::class.java,
-            RetryTicket.Companion::class.java,
-            CheckInRetryTicket.Companion::class.java,
+            ConfirmedDraftProof.Open.Companion::class.java,
+            ConfirmedDraftProof.Qualified.Companion::class.java,
+            RetryReservationCapability.Companion::class.java,
+            RetryCheckInCapability.Companion::class.java,
         )
         for (issuer in issuers) {
             val exposed = issuer.declaredMethods.filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic }
@@ -87,7 +87,7 @@ class CompileContractsTest {
     }
 
     @TestFactory
-    fun `Java の利用側も確認済みの値や券を直接作れない`(): List<DynamicTest> {
+    fun `Java の利用側も Proof や Capability を直接作れない`(): List<DynamicTest> {
         val accepted = fixtureFiles("accept", "java")
         val rejected = fixtureFiles("reject", "java")
         assertTrue(accepted.isNotEmpty() && rejected.isNotEmpty())
@@ -124,7 +124,7 @@ class CompileContractsTest {
     }
 
     @TestFactory
-    fun `確認済みの値・操作権限・券の偽造、未確認の入力、取り違えた試行は、期待した診断一件で拒否される`(): List<DynamicTest> {
+    fun `Proof・操作権限・Capability の偽造、未確認の入力、取り違えた試行は、期待した診断一件で拒否される`(): List<DynamicTest> {
         val rejected = fixtureFiles("reject")
         assertTrue(rejected.size >= 10)
         return rejected.map { file ->

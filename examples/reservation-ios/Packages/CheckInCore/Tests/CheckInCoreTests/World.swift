@@ -131,7 +131,7 @@ struct World {
         return record
     }
 
-    func admission(_ record: ReservedRecord, _ participant: ParticipantId) -> ReservationAdmission {
+    func admission(_ record: ReservedRecord, _ participant: ParticipantId) -> ReservationAdmissionProof {
         guard let admission = record.admissions.first(where: { $0.participant == participant }) else {
             fatalError("予約に含まれるはず")
         }

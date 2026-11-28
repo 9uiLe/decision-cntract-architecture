@@ -10,7 +10,7 @@ public final class ReservationCore: AdmissionSource {
     private typealias Step<Result: Sendable> = Decision<CoreState, Operation, Result, Rejection>
 
     private enum Readiness {
-        case ready(EligibilityCertificate)
+        case ready(EligibilityProof)
         case notReady
     }
 
@@ -113,8 +113,8 @@ public final class ReservationCore: AdmissionSource {
             case .notRequired: break
             }
             if state.draft.participants.isEmpty { return .emptyParticipants }
-            let confirmed = ConfirmedDraft(
-                workshop: workshop, participants: state.draft.participants, basis: .withoutQualification, certificates: []
+            let confirmed = ConfirmedDraftProof(
+                workshop: workshop, participants: state.draft.participants, basis: .withoutQualification, proofs: []
             )
             state.draft = Draft(workshop: workshop, participants: state.draft.participants, confirmation: .confirmed(confirmed))
             return .confirmed(confirmed)
@@ -131,24 +131,24 @@ public final class ReservationCore: AdmissionSource {
             }
             let participants = state.draft.participants
             if participants.isEmpty { return .emptyParticipants }
-            var certificates: [EligibilityCertificate] = []
+            var proofs: [EligibilityProof] = []
             var notReady: [ParticipantId] = []
             for participant in participants {
                 switch readiness(of: eligibility.status(participant: participant, kind: kind), participant, kind) {
-                case .ready(let certificate): certificates.append(certificate)
+                case .ready(let proof): proofs.append(proof)
                 case .notReady: notReady.append(participant)
                 }
             }
             if !notReady.isEmpty { return .eligibilityNotMet(notReady) }
-            let confirmed = ConfirmedDraft(
-                workshop: workshop, participants: participants, basis: .withQualification(kind), certificates: certificates
+            let confirmed = ConfirmedDraftProof(
+                workshop: workshop, participants: participants, basis: .withQualification(kind), proofs: proofs
             )
             state.draft = Draft(workshop: workshop, participants: participants, confirmation: .confirmed(confirmed))
             return .confirmed(confirmed)
         }
     }
 
-    public func submit(_ confirmed: ConfirmedDraft) -> ReservationOperation<ReservationCreation> {
+    public func submit(_ confirmed: ConfirmedDraftProof) -> ReservationOperation<ReservationCreation> {
         start { [self] state in
             guard case .confirmed(let current) = state.draft.confirmation, current === confirmed else {
                 return .reject(state.rejection(forUnmatched: ObjectIdentifier(confirmed)))
@@ -165,48 +165,48 @@ public final class ReservationCore: AdmissionSource {
         }
     }
 
-    public func checkStatus(_ ticket: StatusCheckTicket) -> ReservationOperation<ReservationLookup> {
+    public func checkStatus(_ capability: LookUpReservationCapability) -> ReservationOperation<ReservationLookup> {
         start { [self] state in
-            guard case .unknown(let held)? = state.request, held === ticket else {
-                return .reject(state.rejection(forUnmatched: ObjectIdentifier(ticket)))
+            guard case .unknown(let held)? = state.request, held === capability else {
+                return .reject(state.rejection(forUnmatched: ObjectIdentifier(capability)))
             }
             return .start(
                 kind: .checkStatus,
                 key: nil,
-                accepted: state.changed { $0.request = .checkingStatus(ticket) },
-                interrupted: { current, _ in current.changed { $0.request = .unknown(ticket) } },
+                accepted: state.changed { $0.request = .checkingStatus(capability) },
+                interrupted: { current, _ in current.changed { $0.request = .unknown(capability) } },
                 run: { [self] running in
                     let port = port
-                    let observation = await timeout.observe(unconfirmed: .failed) { await port.lookUpReservation(request: ticket.request) }
+                    let observation = await timeout.observe(unconfirmed: .failed) { await port.lookUpReservation(request: capability.request) }
                     try Task.checkCancellation()
-                    let lookup = ticket.lookup(after: observation)
+                    let lookup = capability.lookup(after: observation)
                     return running.finish { $0.changed { $0.record(lookup) } } ? lookup : nil
                 }
             )
         }
     }
 
-    public func retry(_ ticket: RetryTicket) -> ReservationOperation<ReservationCreation> {
+    public func retry(_ capability: RetryReservationCapability) -> ReservationOperation<ReservationCreation> {
         start { [self] state in
-            guard case .notCreated(let resting)? = state.request, resting.retry === ticket else {
-                return .reject(state.rejection(forUnmatched: ObjectIdentifier(ticket)))
+            guard case .notCreated(let resting)? = state.request, resting.retry === capability else {
+                return .reject(state.rejection(forUnmatched: ObjectIdentifier(capability)))
             }
-            if isRegistrationClosed(ticket.draft.workshop) { return .reject(.registrationClosed) }
-            let job = CreateJob(request: newRequestId(), draft: ticket.draft, trigger: ObjectIdentifier(ticket), resting: resting)
+            if isRegistrationClosed(capability.draft.workshop) { return .reject(.registrationClosed) }
+            let job = CreateJob(request: newRequestId(), draft: capability.draft, trigger: ObjectIdentifier(capability), resting: resting)
             return create(job, accepted: state.changed { $0.request = .creating(job) })
         }
     }
 
-    public func cancel(_ ticket: CancelTicket) -> Acceptance {
+    public func cancel(_ capability: CancelReservationCapability) -> Acceptance {
         let admission = coordinator.transact { [self] state -> Step<Void> in
             let record = state.reservations.lazy.compactMap { record -> ReservedRecord? in
-                guard case .reserved(let reserved) = record, reserved.cancel === ticket else { return nil }
+                guard case .reserved(let reserved) = record, reserved.cancel === capability else { return nil }
                 return reserved
             }.first
-            guard let record else { return .reject(state.rejection(forUnmatched: ObjectIdentifier(ticket))) }
+            guard let record else { return .reject(state.rejection(forUnmatched: ObjectIdentifier(capability))) }
             if state.request?.blocksCancel == true { return .reject(.busy) }
             if isCancellationClosed(record.booking.workshop) { return .reject(.cancellationClosed) }
-            let job = CancelJob(record: record, trigger: ObjectIdentifier(ticket), resting: state.request)
+            let job = CancelJob(record: record, trigger: ObjectIdentifier(capability), resting: state.request)
             return .start(
                 kind: .cancel,
                 key: nil,
@@ -254,7 +254,7 @@ public final class ReservationCore: AdmissionSource {
         }
     }
 
-    private func recheckedAdmission(_ admission: ReservationAdmission) -> AdmissionLookup {
+    private func recheckedAdmission(_ admission: ReservationAdmissionProof) -> AdmissionLookup {
         let reservation = admission.reservation
         let observedAt = clock.now()
         let state = coordinator.snapshot
@@ -266,7 +266,7 @@ public final class ReservationCore: AdmissionSource {
             return .unavailable(.cancelled)
         case .reserved:
             if case .cancelling(let job)? = state.request, job.record.reservation == reservation { return .unconfirmed }
-            return .valid(CurrentAdmission(record: admission, observedAt: observedAt))
+            return .valid(CurrentAdmissionProof(record: admission, observedAt: observedAt))
         }
     }
 
@@ -338,15 +338,15 @@ public final class ReservationCore: AdmissionSource {
         )
     }
 
-    private func permitCreate(_ draft: ConfirmedDraft) async -> CreatePermission {
+    private func permitCreate(_ draft: ConfirmedDraftProof) async -> CreatePermission {
         var checkedAt: EpochMillis?
-        if !draft.certificates.isEmpty {
+        if !draft.proofs.isEmpty {
             let startedAt = clock.now()
-            switch await eligibility.verify(draft.certificates) {
-            case .verified(let certificates):
+            switch await eligibility.verify(draft.proofs) {
+            case .verified(let proofs):
                 let finishedAt = clock.now()
-                if !certificates.coverExactly(draft) { return .denied(.eligibilityLost(.targetMismatch)) }
-                guard let common = certificates.commonCheckedAt(from: startedAt, to: finishedAt) else {
+                if !proofs.coverExactly(draft) { return .denied(.eligibilityLost(.targetMismatch)) }
+                guard let common = proofs.commonCheckedAt(from: startedAt, to: finishedAt) else {
                     return .denied(.eligibilityLost(.unconfirmed))
                 }
                 checkedAt = common
@@ -369,8 +369,8 @@ public final class ReservationCore: AdmissionSource {
         -> Readiness
     {
         switch outcome {
-        case .eligible(let certificate):
-            return certificate.participant == participant && certificate.kind == kind ? .ready(certificate) : .notReady
+        case .eligible(let proof):
+            return proof.participant == participant && proof.kind == kind ? .ready(proof) : .notReady
         case .notHeld, .expired, .unknown:
             return .notReady
         }
@@ -383,14 +383,14 @@ public final class ReservationCore: AdmissionSource {
     }
 }
 
-extension Array where Element == EligibilityCertificate {
+extension Array where Element == EligibilityProof {
     fileprivate func commonCheckedAt(from startedAt: EpochMillis, to finishedAt: EpochMillis) -> EpochMillis? {
         let times = Set(map(\.checkedAt))
         guard times.count == 1, let checkedAt = times.first else { return nil }
         return checkedAt >= startedAt && checkedAt <= finishedAt ? checkedAt : nil
     }
 
-    fileprivate func coverExactly(_ draft: ConfirmedDraft) -> Bool {
+    fileprivate func coverExactly(_ draft: ConfirmedDraftProof) -> Bool {
         var kind: QualificationKind?
         if case .required(let required) = draft.workshop.requirement { kind = required }
         return count == draft.participants.count

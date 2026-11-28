@@ -1,15 +1,15 @@
 package dca.ui
 
 import dca.core.Outcome
-import dca.core.RetryTicket
-import dca.core.StatusCheckTicket
+import dca.core.RetryReservationCapability
+import dca.core.LookUpReservationCapability
 
 sealed interface ScreenState {
     data class Reserved(val reservationId: String) : ScreenState
     data object SoldOut : ScreenState
     data object RegistrationClosed : ScreenState
-    data class NotCreated(val retry: RetryTicket) : ScreenState
-    data class Unknown(val check: StatusCheckTicket) : ScreenState
+    data class NotCreated(val retry: RetryReservationCapability) : ScreenState
+    data class Unknown(val check: LookUpReservationCapability) : ScreenState
     data object RetryUnavailable : ScreenState
     data object Outdated : ScreenState
 }

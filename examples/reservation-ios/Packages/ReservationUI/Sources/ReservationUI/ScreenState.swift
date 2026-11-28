@@ -33,7 +33,7 @@ public struct ParticipantRow: Sendable {
 
 public enum DetailsStage: Sendable {
     case editing
-    case confirmed(ConfirmedDraft, submit: TimeGate)
+    case confirmed(ConfirmedDraftProof, submit: TimeGate)
 }
 
 public struct DetailsState: Sendable {
@@ -48,8 +48,8 @@ public struct DetailsState: Sendable {
 public enum RequestCard: Sendable {
     case sending(BookingSummary)
     case checkingStatus(BookingSummary)
-    case unknown(BookingSummary, check: StatusCheckTicket)
-    case notCreated(BookingSummary, retry: RetryTicket, denial: CreateDenial?, gate: TimeGate)
+    case unknown(BookingSummary, check: LookUpReservationCapability)
+    case notCreated(BookingSummary, retry: RetryReservationCapability, denial: CreateDenial?, gate: TimeGate)
     case soldOut(BookingSummary)
     case registrationClosed(BookingSummary)
     case eligibilityLost(BookingSummary, reason: ReverificationFailure)
@@ -68,14 +68,14 @@ public enum CheckInView: Sendable {
     case notCheckedIn
     case processing(ProcessingStage)
     case checkedIn
-    case unknown(CheckInStatusTicket)
-    case notCreated(CheckInRetryTicket)
+    case unknown(LookUpCheckInCapability)
+    case notCreated(RetryCheckInCapability)
     case notAdmitted(Denial)
 }
 
 public struct ParticipantCheckInRow: Sendable {
     public let name: String
-    public let admission: ReservationAdmission
+    public let admission: ReservationAdmissionProof
     public let view: CheckInView
     public let window: CheckInWindow
 }
@@ -89,7 +89,7 @@ public enum ReservationCard: Sendable {
 public struct ReservedCard: Sendable {
     public let summary: BookingSummary
     public let reservationId: String
-    public let cancel: CancelTicket
+    public let cancel: CancelReservationCapability
     public let cancellation: TimeGate
     public let lastCancelFailure: CancelFailure?
     public let participants: [ParticipantCheckInRow]

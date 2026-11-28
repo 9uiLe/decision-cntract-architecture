@@ -4,21 +4,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import example.checkin.core.CheckInAcceptance
 import example.checkin.core.CheckInCore
-import example.checkin.core.CheckInRetryTicket
-import example.checkin.core.CheckInStatusTicket
+import example.checkin.core.RetryCheckInCapability
+import example.checkin.core.LookUpCheckInCapability
 import example.eligibility.core.EligibilityAuthority
 import example.kernel.ParticipantId
 import example.kernel.SessionId
 import example.reservation.core.Acceptance
-import example.reservation.core.CancelTicket
+import example.reservation.core.CancelReservationCapability
 import example.reservation.core.Catalog
 import example.reservation.core.ConfirmOutcome
-import example.reservation.core.ConfirmedDraft
+import example.reservation.core.ConfirmedDraftProof
 import example.reservation.core.NewBookingRequirement
-import example.reservation.core.ReservationAdmission
+import example.reservation.core.ReservationAdmissionProof
 import example.reservation.core.ReservationCore
-import example.reservation.core.RetryTicket
-import example.reservation.core.StatusCheckTicket
+import example.reservation.core.RetryReservationCapability
+import example.reservation.core.LookUpReservationCapability
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -63,19 +63,19 @@ class ReservationViewModel(
         return outcome
     }
 
-    fun submit(draft: ConfirmedDraft): Acceptance = relay(core.submit(draft))
+    fun submit(draft: ConfirmedDraftProof): Acceptance = relay(core.submit(draft))
 
-    fun checkStatus(ticket: StatusCheckTicket): Acceptance = relay(core.checkStatus(ticket))
+    fun checkStatus(capability: LookUpReservationCapability): Acceptance = relay(core.checkStatus(capability))
 
-    fun retry(ticket: RetryTicket): Acceptance = relay(core.retry(ticket))
+    fun retry(capability: RetryReservationCapability): Acceptance = relay(core.retry(capability))
 
-    fun cancel(ticket: CancelTicket): Acceptance = relay(core.cancel(ticket))
+    fun cancel(capability: CancelReservationCapability): Acceptance = relay(core.cancel(capability))
 
-    fun checkInParticipant(admission: ReservationAdmission): CheckInAcceptance = relayCheckIn(checkIn.checkIn(admission))
+    fun checkInParticipant(admission: ReservationAdmissionProof): CheckInAcceptance = relayCheckIn(checkIn.checkIn(admission))
 
-    fun lookUpCheckIn(ticket: CheckInStatusTicket): CheckInAcceptance = relayCheckIn(checkIn.checkStatus(ticket))
+    fun lookUpCheckIn(capability: LookUpCheckInCapability): CheckInAcceptance = relayCheckIn(checkIn.checkStatus(capability))
 
-    fun retryCheckIn(ticket: CheckInRetryTicket): CheckInAcceptance = relayCheckIn(checkIn.retry(ticket))
+    fun retryCheckIn(capability: RetryCheckInCapability): CheckInAcceptance = relayCheckIn(checkIn.retry(capability))
 
     fun consumeNotice(notice: Notice) {
         pendingNotice.compareAndSet(notice, null)

@@ -134,7 +134,7 @@ private class ScopeRaceFixture(newRequestId: () -> RequestId) {
         createEligibilityCore(ScopeRaceEligibilityPort, clock, scope, 30.seconds), clock,
         scope, newRequestId, 30.seconds,
     )
-    val draft: ConfirmedDraft
+    val draft: ConfirmedDraftProof
 
     init {
         core.selectWorkshop(workshop.id)

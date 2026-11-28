@@ -2,7 +2,7 @@ package dca.tests
 
 import dca.core.Clock
 import dca.core.ConfirmOutcome
-import dca.core.ConfirmedDraft
+import dca.core.ConfirmedDraftProof
 import dca.core.CreateObservation
 import dca.core.EpochMillis
 import dca.core.LookupObservation
@@ -45,7 +45,7 @@ private class Fixture(var now: Long) {
         Clock { EpochMillis(now) },
     ) { RequestId("req-${++counter}") }
 
-    fun confirmed(): ConfirmedDraft =
+    fun confirmed(): ConfirmedDraftProof =
         (core.confirm(listOf(ParticipantId("a"))) as ConfirmOutcome.Confirmed).draft
 }
 

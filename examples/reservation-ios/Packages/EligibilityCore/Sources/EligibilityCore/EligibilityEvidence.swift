@@ -1,7 +1,7 @@
 public import Kernel
 
 // 構築は EligibilityCore だけが行う。期限は公開せず、判定を EligibilityCore に留める。
-public final class EligibilityCertificate: IssuedEvidence {
+public final class EligibilityProof: IssuedEvidence {
     public let participant: ParticipantId
     public let kind: QualificationKind
     public let checkedAt: EpochMillis

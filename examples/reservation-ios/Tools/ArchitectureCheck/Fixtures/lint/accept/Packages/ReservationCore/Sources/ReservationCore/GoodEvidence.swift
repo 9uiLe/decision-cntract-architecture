@@ -1,3 +1,3 @@
-public final class Ticket: IssuedEvidence {
+public final class Capability: IssuedEvidence {
     init() {}
 }

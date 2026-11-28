@@ -17,13 +17,13 @@ struct ExecutionScopeTests {
         w.checkIn.scope.end()
 
         await w.settled(record, alice, where: isUnknown)
-        guard case .unknown(let ticket)? = w.status(record, alice) else { Issue.record("結果不明のはず"); return }
-        #expect(w.checkIns.createCalls.calls == [ticket.attempt])
-        #expect(w.checkIn.checkStatus(ticket) == .rejected(.busy))
+        guard case .unknown(let capability)? = w.status(record, alice) else { Issue.record("結果不明のはず"); return }
+        #expect(w.checkIns.createCalls.calls == [capability.attempt])
+        #expect(w.checkIn.checkStatus(capability) == .rejected(.busy))
         #expect(w.checkIns.lookUpCalls.count == 0)
     }
 
-    @Test func 再試行の予約確認中に実行スコープを終えると受付を要求せず未成立と再試行の券を保つ() async {
+    @Test func 再試行の予約確認中に実行スコープを終えると受付を要求せず未成立と再試行のCapabilityを保つ() async {
         let w = World(now: start - 10 * minute)
         let record = await w.reserve([alice])
         w.checkIns.onCreate { _ in .notCreated }

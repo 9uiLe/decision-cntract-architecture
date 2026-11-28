@@ -94,8 +94,8 @@ public final class EligibilityCore: EligibilityAuthority {
         }
     }
 
-    public func verify(_ certificates: [EligibilityCertificate]) async -> Reverification {
-        let keys = certificates.map { EligibilityKey(participant: $0.participant, kind: $0.kind) }
+    public func verify(_ proofs: [EligibilityProof]) async -> Reverification {
+        let keys = proofs.map { EligibilityKey(participant: $0.participant, kind: $0.kind) }
         if Set(keys).count != keys.count { return .failed(.targetMismatch) }
         let previous = coordinator.snapshot.entries
         var observations: [QualificationObservation] = []
@@ -115,14 +115,14 @@ public final class EligibilityCore: EligibilityAuthority {
             }
             return (next, ())
         }
-        var refreshed: [EligibilityCertificate] = []
-        for (index, certificate) in certificates.enumerated() {
-            if decidedAt >= certificate.expiresAt { return .failed(.expired) }
+        var refreshed: [EligibilityProof] = []
+        for (index, proof) in proofs.enumerated() {
+            if decidedAt >= proof.expiresAt { return .failed(.expired) }
             switch observations[index] {
             case .held(let expiresAt):
                 if decidedAt >= expiresAt { return .failed(.expired) }
-                refreshed.append(EligibilityCertificate(
-                    participant: certificate.participant, kind: certificate.kind, checkedAt: decidedAt, expiresAt: expiresAt
+                refreshed.append(EligibilityProof(
+                    participant: proof.participant, kind: proof.kind, checkedAt: decidedAt, expiresAt: expiresAt
                 ))
             case .notHeld:
                 return .failed(.notHeld)
@@ -166,7 +166,7 @@ public final class EligibilityCore: EligibilityAuthority {
         switch observation {
         case .held(let expiresAt):
             guard checkedAt < expiresAt else { return .expired }
-            return .eligible(EligibilityCertificate(
+            return .eligible(EligibilityProof(
                 participant: key.participant, kind: key.kind, checkedAt: checkedAt, expiresAt: expiresAt
             ))
         case .notHeld: return .notHeld
@@ -180,7 +180,7 @@ public final class EligibilityCore: EligibilityAuthority {
         case .checking:
             return .checking
         case .settled(let outcome):
-            if case .eligible(let certificate) = outcome, now >= certificate.expiresAt { return .settled(.expired) }
+            if case .eligible(let proof) = outcome, now >= proof.expiresAt { return .settled(.expired) }
             return .settled(outcome)
         }
     }

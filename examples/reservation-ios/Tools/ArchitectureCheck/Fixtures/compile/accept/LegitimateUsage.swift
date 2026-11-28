@@ -11,8 +11,8 @@ func submit(core: ReservationCore, checkIn: CheckInCore) {
     case .noWorkshop, .emptyParticipants, .qualificationRequired, .qualificationNotRequired, .eligibilityNotMet: break
     }
     switch core.snapshot.request {
-    case .unknown(let ticket)?: _ = core.checkStatus(ticket)
-    case .notCreated(let ticket, _)?: _ = core.retry(ticket)
+    case .unknown(let capability)?: _ = core.checkStatus(capability)
+    case .notCreated(let capability, _)?: _ = core.retry(capability)
     case .creating?, .checkingStatus?, .cancelling?, .soldOut?, .registrationClosed?, .eligibilityLost?, nil: break
     }
     for case .reserved(let record) in core.snapshot.reservations {
@@ -21,10 +21,10 @@ func submit(core: ReservationCore, checkIn: CheckInCore) {
     }
 }
 
-func recoverReservation(core: ReservationCore, draft: ConfirmedDraft) async -> ReservedRecord? {
+func recoverReservation(core: ReservationCore, draft: ConfirmedDraftProof) async -> ReservedRecord? {
     guard case .accepted(let creation) = core.submit(draft),
-          case .unknown(let ticket)? = await creation.result(),
-          case .accepted(let lookup) = core.checkStatus(ticket),
+          case .unknown(let capability)? = await creation.result(),
+          case .accepted(let lookup) = core.checkStatus(capability),
           case .reserved(let record)? = await lookup.result() else {
         return nil
     }
@@ -33,7 +33,7 @@ func recoverReservation(core: ReservationCore, draft: ConfirmedDraft) async -> R
 
 func describe(_ result: Reverification) -> String {
     switch result {
-    case .verified(let certificates): return "\(certificates.count)"
+    case .verified(let proofs): return "\(proofs.count)"
     case .failed(let reason):
         switch reason {
         case .notHeld, .expired, .unconfirmed, .targetMismatch: return "failed"

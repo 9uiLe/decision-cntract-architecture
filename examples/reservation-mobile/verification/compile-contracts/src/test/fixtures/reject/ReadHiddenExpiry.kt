@@ -1,5 +1,5 @@
 package contracts.reject
 
-import example.eligibility.core.EligibilityCertificate
+import example.eligibility.core.EligibilityProof
 
-fun expiry(certificate: EligibilityCertificate) = certificate.expiresAt // VIOLATION [INVISIBLE_REFERENCE]
+fun expiry(proof: EligibilityProof) = proof.expiresAt // VIOLATION [INVISIBLE_REFERENCE]

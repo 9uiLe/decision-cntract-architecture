@@ -7,11 +7,11 @@ import SimulatorAdapter
 import SwiftUI
 
 enum Scenario: String {
-    case ticket, request, endpoint
+    case capability, request, endpoint
 }
 
 enum Variant: String {
-    case product, heldInState, removeDuplicates, heldByTicket
+    case product, heldInState, removeDuplicates, heldByCapability
 }
 
 struct FixtureConfiguration {
@@ -22,7 +22,7 @@ struct FixtureConfiguration {
         func value(after flag: String) -> String? {
             arguments.firstIndex(of: flag).flatMap { index in arguments.indices.contains(index + 1) ? arguments[index + 1] : nil }
         }
-        scenario = value(after: "-scenario").flatMap(Scenario.init) ?? .ticket
+        scenario = value(after: "-scenario").flatMap(Scenario.init) ?? .capability
         variant = value(after: "-variant").flatMap(Variant.init) ?? .product
     }
 }
@@ -54,7 +54,7 @@ extension RequestCard {
         }
     }
 
-    var ticketIdentity: ObjectIdentifier? {
+    var capabilityIdentity: ObjectIdentifier? {
         switch self {
         case .unknown(_, let check): return ObjectIdentifier(check)
         case .notCreated(_, let retry, _, _): return ObjectIdentifier(retry)
@@ -70,8 +70,8 @@ final class FixtureModel: ObservableObject {
     @Published private(set) var phase = "preparing"
     @Published private(set) var observed: SimulatorObservations?
     @Published private(set) var firstRequest: RequestId?
-    @Published private(set) var firstTicket: ObjectIdentifier?
-    @Published private(set) var secondTicket: ObjectIdentifier?
+    @Published private(set) var firstCapability: ObjectIdentifier?
+    @Published private(set) var secondCapability: ObjectIdentifier?
     @Published private(set) var secondRequest: RequestId?
 
     let configuration: FixtureConfiguration
@@ -98,7 +98,7 @@ final class FixtureModel: ObservableObject {
         switch configuration.variant {
         case .removeDuplicates:
             subscription = updates.removeDuplicates(by: sameDisplay).sink { [weak self] in self?.shown = $0 }
-        case .product, .heldInState, .heldByTicket:
+        case .product, .heldInState, .heldByCapability:
             subscription = updates.sink { [weak self] in self?.shown = $0 }
         }
     }
@@ -131,12 +131,12 @@ final class FixtureModel: ObservableObject {
             }
         }
         switch configuration.scenario {
-        case .ticket: await prepareTicket(controls)
+        case .capability: await prepareCapability(controls)
         case .request: await prepareRequest(controls)
         case .endpoint: await prepareEndpoint(controls)
         }
-        firstTicket = first?.status.request?.ticketIdentity
-        secondTicket = second?.status.request?.ticketIdentity
+        firstCapability = first?.status.request?.capabilityIdentity
+        secondCapability = second?.status.request?.capabilityIdentity
         if let first { offer(first) }
         phase = "ready"
     }
@@ -157,20 +157,20 @@ final class FixtureModel: ObservableObject {
         return Shown(status: endpointA.state.status, endpoint: endpointA)
     }
 
-    private func check(of shown: Shown) -> StatusCheckTicket? {
+    private func check(of shown: Shown) -> LookUpReservationCapability? {
         if case .unknown(_, let check)? = shown.status.request { return check }
         return nil
     }
 
     private func request(of shown: Shown) -> RequestId? { check(of: shown)?.request }
 
-    private func prepareTicket(_ controls: any SimulatorControls) async {
+    private func prepareCapability(_ controls: any SimulatorControls) async {
         let t1 = await reachUnknown(createdAs: .loseResponseAfterCreate, controls)
         controls.enqueueLookUp(.fail)
-        if let ticket = check(of: t1) { _ = endpointA.checkStatus(ticket) }
-        let t1Ticket = check(of: t1)
+        if let capability = check(of: t1) { _ = endpointA.checkStatus(capability) }
+        let t1Capability = check(of: t1)
         second = await wait { state in
-            if case .unknown(_, let check)? = state.status.request { return check !== t1Ticket } else { return false }
+            if case .unknown(_, let check)? = state.status.request { return check !== t1Capability } else { return false }
         }
         first = t1
         firstRequest = request(of: t1)
@@ -179,13 +179,13 @@ final class FixtureModel: ObservableObject {
 
     private func prepareRequest(_ controls: any SimulatorControls) async {
         let t1 = await reachUnknown(createdAs: .loseResponseAfterReject, controls)
-        if let ticket = check(of: t1) { _ = endpointA.checkStatus(ticket) }
+        if let capability = check(of: t1) { _ = endpointA.checkStatus(capability) }
         let rested = await wait { $0.status.request?.kind == "notCreated" }
         controls.enqueueCreate(.loseResponseAfterCreate)
         if case .notCreated(_, let retry, _, _)? = rested.status.request { _ = endpointA.retry(retry) }
-        let t1Ticket = check(of: t1)
+        let t1Capability = check(of: t1)
         second = await wait { state in
-            if case .unknown(_, let check)? = state.status.request { return check !== t1Ticket } else { return false }
+            if case .unknown(_, let check)? = state.status.request { return check !== t1Capability } else { return false }
         }
         first = t1
         firstRequest = request(of: t1)

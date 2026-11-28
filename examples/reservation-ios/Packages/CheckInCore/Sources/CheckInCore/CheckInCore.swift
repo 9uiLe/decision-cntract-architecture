@@ -40,9 +40,9 @@ public final class CheckInCore: Sendable {
 
     public func snapshots() -> AsyncStream<CheckInSnapshot> { published.updates() }
 
-    public func window(for admission: ReservationAdmission) -> CheckInWindow { window(at: admission.start) }
+    public func window(for admission: ReservationAdmissionProof) -> CheckInWindow { window(at: admission.start) }
 
-    public func checkIn(_ admission: ReservationAdmission) -> CheckInAcceptance {
+    public func checkIn(_ admission: ReservationAdmissionProof) -> CheckInAcceptance {
         begin(CheckInKey(reservation: admission.reservation, participant: admission.participant), admission) { current in
             switch current {
             case nil, .notAdmitted?: return nil
@@ -53,22 +53,22 @@ public final class CheckInCore: Sendable {
         }
     }
 
-    public func retry(_ ticket: CheckInRetryTicket) -> CheckInAcceptance {
-        let admission = ticket.admission
+    public func retry(_ capability: RetryCheckInCapability) -> CheckInAcceptance {
+        let admission = capability.admission
         return begin(CheckInKey(reservation: admission.reservation, participant: admission.participant), admission) { current in
             switch current {
-            case .notCreated(let held)?: return held === ticket ? nil : .stale
+            case .notCreated(let held)?: return held === capability ? nil : .stale
             case .processing?: return .busy
             case nil, .checkedIn?, .unknown?, .notAdmitted?: return .stale
             }
         }
     }
 
-    public func checkStatus(_ ticket: CheckInStatusTicket) -> CheckInAcceptance {
-        let admission = ticket.admission
+    public func checkStatus(_ capability: LookUpCheckInCapability) -> CheckInAcceptance {
+        let admission = capability.admission
         let key = CheckInKey(reservation: admission.reservation, participant: admission.participant)
         return transact { [self] entries in
-            guard case .unknown(let held)? = entries[key], held === ticket else {
+            guard case .unknown(let held)? = entries[key], held === capability else {
                 if case .processing? = entries[key] { return .reject(.busy) }
                 return .reject(.stale)
             }
@@ -76,16 +76,16 @@ public final class CheckInCore: Sendable {
                 kind: .checkStatus,
                 key: key,
                 accepted: entries.setting(key, .processing(.lookingUp)),
-                interrupted: { current, _ in current.setting(key, .unknown(ticket)) },
+                interrupted: { current, _ in current.setting(key, .unknown(capability)) },
                 run: { [self] running in
                     let port = port
-                    let observation = await timeout.observe(unconfirmed: .failed) { await port.lookUpCheckIn(attempt: ticket.attempt) }
+                    let observation = await timeout.observe(unconfirmed: .failed) { await port.lookUpCheckIn(attempt: capability.attempt) }
                     try Task.checkCancellation()
                     let next: ParticipantCheckIn
                     switch observation {
                     case .found: next = .checkedIn
-                    case .notCreated: next = .notCreated(CheckInRetryTicket(admission: admission))
-                    case .notFound, .failed: next = .unknown(CheckInStatusTicket(attempt: ticket.attempt, admission: admission))
+                    case .notCreated: next = .notCreated(RetryCheckInCapability(admission: admission))
+                    case .notFound, .failed: next = .unknown(LookUpCheckInCapability(attempt: capability.attempt, admission: admission))
                     }
                     running.finish { $0.setting(key, next) }
                 }
@@ -95,7 +95,7 @@ public final class CheckInCore: Sendable {
 
     private func begin(
         _ key: CheckInKey,
-        _ admission: ReservationAdmission,
+        _ admission: ReservationAdmissionProof,
         _ precondition: @escaping @Sendable (ParticipantCheckIn?) -> CheckInRejection?
     ) -> CheckInAcceptance {
         transact { [self] entries in
@@ -106,19 +106,19 @@ public final class CheckInCore: Sendable {
             case .closed: return .reject(.closed)
             case .open: break
             }
-            let sent = OSAllocatedUnfairLock<CheckInStatusTicket?>(initialState: nil)
+            let sent = OSAllocatedUnfairLock<LookUpCheckInCapability?>(initialState: nil)
             return .start(
                 kind: .checkIn,
                 key: key,
                 accepted: entries.setting(key, .processing(.confirmingReservation)),
                 interrupted: { now, _ in
-                    if let ticket = sent.withLock({ $0 }) { return now.setting(key, .unknown(ticket)) }
+                    if let capability = sent.withLock({ $0 }) { return now.setting(key, .unknown(capability)) }
                     if case .notCreated(let retry)? = current { return now.setting(key, .notCreated(retry)) }
                     return now.setting(key, .notAdmitted(.reservationUnconfirmed))
                 },
                 run: { [self] running in
-                    try await proceed(key, requested: admission, running) { ticket in
-                        sent.withLock { $0 = ticket }
+                    try await proceed(key, requested: admission, running) { capability in
+                        sent.withLock { $0 = capability }
                         running.markSent()
                     }
                 }
@@ -139,15 +139,15 @@ public final class CheckInCore: Sendable {
     // 予約の照会を待つ間に受付時間が終わることがある。照会の後で、受付を作る前に時刻を判定し直す。
     private func proceed(
         _ key: CheckInKey,
-        requested: ReservationAdmission,
+        requested: ReservationAdmissionProof,
         _ running: Running<Entries>,
-        onSending: @escaping @Sendable (CheckInStatusTicket) -> Void
+        onSending: @escaping @Sendable (LookUpCheckInCapability) -> Void
     ) async throws {
         let askedAt = clock.now()
         let lookup = await source.admission(reservation: key.reservation, participant: key.participant)
         try Task.checkCancellation()
         let answeredAt = clock.now()
-        let current: CurrentAdmission
+        let current: CurrentAdmissionProof
         switch lookup {
         case .valid(let value): current = value
         case .unavailable(let reason): return deny(key, .reservationUnavailable(reason), running)
@@ -165,18 +165,18 @@ public final class CheckInCore: Sendable {
         }
         guard running.settle({ $0.setting(key, .processing(.recording)) }) else { return }
         let attempt = newAttemptId()
-        let statusTicket = CheckInStatusTicket(attempt: attempt, admission: admission)
+        let lookUpCapability = LookUpCheckInCapability(attempt: attempt, admission: admission)
         let port = port
         let observation = await timeout.observe(unconfirmed: .noResponse) {
-            onSending(statusTicket)
+            onSending(lookUpCapability)
             return await port.createCheckIn(attempt: attempt, reservation: key.reservation, participant: key.participant)
         }
         try Task.checkCancellation()
         let next: ParticipantCheckIn
         switch observation {
         case .recorded, .alreadyRecorded: next = .checkedIn
-        case .notCreated: next = .notCreated(CheckInRetryTicket(admission: admission))
-        case .noResponse: next = .unknown(statusTicket)
+        case .notCreated: next = .notCreated(RetryCheckInCapability(admission: admission))
+        case .noResponse: next = .unknown(lookUpCapability)
         }
         running.finish { $0.setting(key, next) }
     }
@@ -226,8 +226,8 @@ extension Dictionary where Key == CheckInKey, Value == ParticipantCheckIn {
     }
 }
 
-extension ReservationAdmission {
-    fileprivate func isFor(_ key: CheckInKey, _ requested: ReservationAdmission) -> Bool {
+extension ReservationAdmissionProof {
+    fileprivate func isFor(_ key: CheckInKey, _ requested: ReservationAdmissionProof) -> Bool {
         reservation == key.reservation && participant == key.participant && session == requested.session
     }
 }

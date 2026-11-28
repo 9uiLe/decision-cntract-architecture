@@ -18,19 +18,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import example.checkin.core.CheckInRetryTicket
-import example.checkin.core.CheckInStatusTicket
-import example.reservation.core.CancelTicket
-import example.reservation.core.ReservationAdmission
+import example.checkin.core.RetryCheckInCapability
+import example.checkin.core.LookUpCheckInCapability
+import example.reservation.core.CancelReservationCapability
+import example.reservation.core.ReservationAdmissionProof
 
 @Composable
 fun ReservationStatusScreen(
     state: StatusState,
     endpoint: ReservationViewModel,
-    onCancel: (CancelTicket) -> Unit,
-    onCheckIn: (ReservationAdmission) -> Unit,
-    onLookUpCheckIn: (CheckInStatusTicket) -> Unit,
-    onRetryCheckIn: (CheckInRetryTicket) -> Unit,
+    onCancel: (CancelReservationCapability) -> Unit,
+    onCheckIn: (ReservationAdmissionProof) -> Unit,
+    onLookUpCheckIn: (LookUpCheckInCapability) -> Unit,
+    onRetryCheckIn: (RetryCheckInCapability) -> Unit,
     onChooseAgain: () -> Unit,
 ) {
     Column(
@@ -108,10 +108,10 @@ fun RequestCardContent(
 @Composable
 fun ReservationCardContent(
     card: ReservationCard,
-    onCancel: (CancelTicket) -> Unit,
-    onCheckIn: (ReservationAdmission) -> Unit,
-    onLookUpCheckIn: (CheckInStatusTicket) -> Unit,
-    onRetryCheckIn: (CheckInRetryTicket) -> Unit,
+    onCancel: (CancelReservationCapability) -> Unit,
+    onCheckIn: (ReservationAdmissionProof) -> Unit,
+    onLookUpCheckIn: (LookUpCheckInCapability) -> Unit,
+    onRetryCheckIn: (RetryCheckInCapability) -> Unit,
 ) {
     when (card) {
         is ReservationCard.Reserved -> StatusCard(
@@ -143,9 +143,9 @@ fun ReservationCardContent(
 private fun ParticipantCheckInContent(
     reservationId: String,
     row: ParticipantCheckInRow,
-    onCheckIn: (ReservationAdmission) -> Unit,
-    onLookUpCheckIn: (CheckInStatusTicket) -> Unit,
-    onRetryCheckIn: (CheckInRetryTicket) -> Unit,
+    onCheckIn: (ReservationAdmissionProof) -> Unit,
+    onLookUpCheckIn: (LookUpCheckInCapability) -> Unit,
+    onRetryCheckIn: (RetryCheckInCapability) -> Unit,
 ) {
     val tag = "${reservationId}-${row.admission.participant.value}"
     Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -171,7 +171,7 @@ private fun ParticipantCheckInContent(
     }
 }
 
-// 受け取った action をそのまま実行する。別の値へ写してキャッシュすると、券か実行先が変わった更新の後も古い操作が残る。
+// 受け取った action をそのまま実行する。別の値へ写してキャッシュすると、Capability か実行先が変わった更新の後も古い操作が残る。
 @Composable
 private fun ActionButton(action: RequestAction, label: String, tag: String, prominent: Boolean = false) {
     val modifier = Modifier.fillMaxWidth().testTag(tag)

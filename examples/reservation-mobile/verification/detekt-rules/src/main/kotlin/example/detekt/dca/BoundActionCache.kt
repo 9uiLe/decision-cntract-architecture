@@ -44,7 +44,7 @@ class BoundActionCache(config: Config) :
                 report(
                     Finding(
                         Entity.from(call),
-                        "$callee は受け取った操作をキーにしていません。券か実行先が変わった更新の後に、古い操作が残ります。",
+                        "$callee は受け取った操作をキーにしていません。Capability か実行先が変わった更新の後に、古い操作が残ります。",
                     ),
                 )
             }

@@ -1,7 +1,7 @@
 package example.reservation.core
 
 import example.eligibility.core.EligibilityAuthority
-import example.eligibility.core.EligibilityCertificate
+import example.eligibility.core.EligibilityProof
 import example.eligibility.core.EligibilityOutcome
 import example.eligibility.core.EligibilityPort
 import example.eligibility.core.EligibilityRequestAcceptance
@@ -112,10 +112,10 @@ private class QFixture(
         scope.runCurrent()
     }
 
-    fun confirmQualified(workshop: Workshop = advanced, who: List<ParticipantId> = listOf(alice, bob)): ConfirmedDraft.Qualified {
+    fun confirmQualified(workshop: Workshop = advanced, who: List<ParticipantId> = listOf(alice, bob)): ConfirmedDraftProof.Qualified {
         select(workshop, who)
         verifyEligibility()
-        return (core.confirmQualified() as ConfirmOutcome.Confirmed).draft as ConfirmedDraft.Qualified
+        return (core.confirmQualified() as ConfirmOutcome.Confirmed).draft as ConfirmedDraftProof.Qualified
     }
 
     fun grant(who: ParticipantId, kind: QualificationKind = pottery, until: Long = START + 10 * HOUR) {
@@ -137,7 +137,7 @@ class QualifiedReservationTest {
         val f = QFixture(this)
         f.select(open, listOf(alice))
         val confirmed = (f.core.confirmWithoutQualification() as ConfirmOutcome.Confirmed).draft
-        assertIs<ConfirmedDraft.Open>(confirmed)
+        assertIs<ConfirmedDraftProof.Open>(confirmed)
         f.core.submit(confirmed)
         runCurrent()
         assertEquals(1, f.port.creates)
@@ -294,7 +294,7 @@ class QualifiedReservationTest {
     }
 
     @Test
-    fun `再試行の資格確認中に受付が終了しても、元の未成立と再試行券を保持する`() = runTest {
+    fun `再試行の資格確認中に受付が終了しても、元の未成立と再試行の Capability を保持する`() = runTest {
         val f = QFixture(this)
         f.grant(alice)
         f.grant(bob)
@@ -349,7 +349,7 @@ class QualifiedReservationTest {
         f.service.holdings.clear()
         assertIs<ReservationRecord.Reserved>(f.snapshot.reservations.single())
         val lookup = f.core.admission(record.reservation, alice)
-        val admission = assertIs<ReservationAdmission.Qualified>(assertIs<AdmissionLookup.Valid>(lookup).admission.record)
+        val admission = assertIs<ReservationAdmissionProof.Qualified>(assertIs<AdmissionLookup.Valid>(lookup).admission.record)
         assertEquals(pottery, admission.kind)
     }
 
@@ -405,16 +405,16 @@ class QualifiedReservationTest {
         @Suppress("UNCHECKED_CAST")
         val clearRecords = runCatching { (f.snapshot.reservations as MutableList<ReservationRecord>).clear() }
         @Suppress("UNCHECKED_CAST")
-        val clearAdmissions = runCatching { (record.admissions as MutableList<ReservationAdmission>).clear() }
+        val clearAdmissions = runCatching { (record.admissions as MutableList<ReservationAdmissionProof>).clear() }
         assertTrue(clearRecords.isFailure)
         assertTrue(clearAdmissions.isFailure)
         assertEquals(1, f.snapshot.reservations.size)
         assertEquals(2, (f.snapshot.reservations.single() as ReservationRecord.Reserved).admissions.size)
     }
 
-    private fun QFixture.again(): ConfirmedDraft.Qualified {
+    private fun QFixture.again(): ConfirmedDraftProof.Qualified {
         verifyEligibility()
-        return (core.confirmQualified() as ConfirmOutcome.Confirmed).draft as ConfirmedDraft.Qualified
+        return (core.confirmQualified() as ConfirmOutcome.Confirmed).draft as ConfirmedDraftProof.Qualified
     }
 
     @Test
@@ -423,9 +423,9 @@ class QualifiedReservationTest {
         var replay = false
         val f = QFixture(this) { real ->
             object : EligibilityAuthority by real {
-                override suspend fun verify(certificates: List<EligibilityCertificate>): Reverification {
+                override suspend fun verify(proofs: List<EligibilityProof>): Reverification {
                     if (replay) return checkNotNull(recorded)
-                    return real.verify(certificates).also { if (it is Reverification.Verified) recorded = it }
+                    return real.verify(proofs).also { if (it is Reverification.Verified) recorded = it }
                 }
             }
         }
@@ -442,16 +442,16 @@ class QualifiedReservationTest {
     }
 
     @Test
-    fun `判定時刻が揃わない証明書の組は、一つの判定として扱わず拒否する`() = runTest {
+    fun `判定時刻が揃わない資格の Proof の組は、一つの判定として扱わず拒否する`() = runTest {
         lateinit var f: QFixture
         f = QFixture(this) { real ->
             object : EligibilityAuthority by real {
-                override suspend fun verify(certificates: List<EligibilityCertificate>): Reverification {
-                    val first = real.verify(certificates.filter { it.participant == alice })
+                override suspend fun verify(proofs: List<EligibilityProof>): Reverification {
+                    val first = real.verify(proofs.filter { it.participant == alice })
                     f.now += 1
-                    val second = real.verify(certificates.filter { it.participant == bob })
+                    val second = real.verify(proofs.filter { it.participant == bob })
                     return Reverification.Verified(
-                        (first as Reverification.Verified).certificates + (second as Reverification.Verified).certificates,
+                        (first as Reverification.Verified).proofs + (second as Reverification.Verified).proofs,
                     )
                 }
             }
@@ -469,8 +469,8 @@ class QualifiedReservationTest {
         lateinit var f: QFixture
         f = QFixture(this) { real ->
             object : EligibilityAuthority by real {
-                override suspend fun verify(certificates: List<EligibilityCertificate>): Reverification =
-                    real.verify(certificates).also { f.now = START - HOUR + 1 }
+                override suspend fun verify(proofs: List<EligibilityProof>): Reverification =
+                    real.verify(proofs).also { f.now = START - HOUR + 1 }
             }
         }
         f.grant(alice, until = START - HOUR)
@@ -486,8 +486,8 @@ class QualifiedReservationTest {
         lateinit var f: QFixture
         f = QFixture(this) { real ->
             object : EligibilityAuthority by real {
-                override suspend fun verify(certificates: List<EligibilityCertificate>): Reverification =
-                    real.verify(certificates).also { f.now = START }
+                override suspend fun verify(proofs: List<EligibilityProof>): Reverification =
+                    real.verify(proofs).also { f.now = START }
             }
         }
         f.grant(alice)

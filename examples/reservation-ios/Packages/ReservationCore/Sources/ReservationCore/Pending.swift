@@ -1,7 +1,7 @@
 import EligibilityCore
 
 struct RestingNotCreated: Sendable {
-    let retry: RetryTicket
+    let retry: RetryReservationCapability
     let lastDenial: CreateDenial?
 }
 
@@ -13,28 +13,28 @@ struct CancelJob: Sendable {
 
 struct CreateJob: Sendable {
     let request: RequestId
-    let draft: ConfirmedDraft
+    let draft: ConfirmedDraftProof
     let trigger: ObjectIdentifier
     let resting: RestingNotCreated?
 }
 
 indirect enum Pending: Sendable {
     case creating(CreateJob)
-    case checkingStatus(StatusCheckTicket)
+    case checkingStatus(LookUpReservationCapability)
     case cancelling(CancelJob)
-    case unknown(StatusCheckTicket)
+    case unknown(LookUpReservationCapability)
     case notCreated(RestingNotCreated)
-    case soldOut(ConfirmedDraft)
-    case registrationClosed(ConfirmedDraft)
-    case eligibilityLost(ConfirmedDraft, ReverificationFailure)
+    case soldOut(ConfirmedDraftProof)
+    case registrationClosed(ConfirmedDraftProof)
+    case eligibilityLost(ConfirmedDraftProof, ReverificationFailure)
 
     var view: ActiveRequest {
         switch self {
         case .creating(let job): return .creating(job.draft.booking)
-        case .checkingStatus(let ticket): return .checkingStatus(ticket.draft.booking)
+        case .checkingStatus(let capability): return .checkingStatus(capability.draft.booking)
         case .cancelling(let job):
             return .cancelling(reservation: job.record.reservation, booking: job.record.booking, resting: job.resting?.view)
-        case .unknown(let ticket): return .unknown(ticket)
+        case .unknown(let capability): return .unknown(capability)
         case .notCreated(let resting): return .notCreated(resting.retry, lastDenial: resting.lastDenial)
         case .soldOut(let draft): return .soldOut(draft.booking)
         case .registrationClosed(let draft): return .registrationClosed(draft.booking)
@@ -63,17 +63,17 @@ indirect enum Pending: Sendable {
         }
     }
 
-    func holdsTicket(_ ticket: ObjectIdentifier) -> Bool {
+    func holdsCapability(_ capability: ObjectIdentifier) -> Bool {
         switch self {
-        case .unknown(let check): return ObjectIdentifier(check) == ticket
-        case .notCreated(let resting): return ObjectIdentifier(resting.retry) == ticket
+        case .unknown(let check): return ObjectIdentifier(check) == capability
+        case .notCreated(let resting): return ObjectIdentifier(resting.retry) == capability
         case .creating, .checkingStatus, .cancelling, .soldOut, .registrationClosed, .eligibilityLost: return false
         }
     }
 }
 
 extension Optional where Wrapped == Pending {
-    func withClosedResult(_ draft: ConfirmedDraft) -> Pending? {
+    func withClosedResult(_ draft: ConfirmedDraftProof) -> Pending? {
         switch self {
         case nil, .soldOut?, .registrationClosed?, .eligibilityLost?: return .registrationClosed(draft)
         case .notCreated?, .creating?, .checkingStatus?, .cancelling?, .unknown?: return self

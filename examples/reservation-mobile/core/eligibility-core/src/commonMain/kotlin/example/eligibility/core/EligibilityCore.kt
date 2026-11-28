@@ -62,8 +62,8 @@ class EligibilityCore internal constructor(
         }
     }
 
-    override suspend fun verify(certificates: List<EligibilityCertificate>): Reverification {
-        val keys = certificates.map { EligibilityKey(it.participant, it.kind) }
+    override suspend fun verify(proofs: List<EligibilityProof>): Reverification {
+        val keys = proofs.map { EligibilityKey(it.participant, it.kind) }
         if (keys.toSet().size != keys.size) return Reverification.Failed(ReverificationFailure.TargetMismatch)
         val previous = coordinator.state.value.let { entries -> keys.map(entries::get) }
         val observations = keys.map { key -> observe(QualificationObservation.Unavailable) { port.fetch(key.participant, key.kind) } }
@@ -76,13 +76,13 @@ class EligibilityCore internal constructor(
             if (replaced.isEmpty()) return@update entries to Unit
             entries + replaced.map { (index, key) -> key to Entry.Settled(outcomeOf(key, observations[index], decidedAt)) } to Unit
         }
-        val refreshed = mutableListOf<EligibilityCertificate>()
-        for ((index, certificate) in certificates.withIndex()) {
-            if (decidedAt >= certificate.expiresAt) return Reverification.Failed(ReverificationFailure.Expired)
+        val refreshed = mutableListOf<EligibilityProof>()
+        for ((index, proof) in proofs.withIndex()) {
+            if (decidedAt >= proof.expiresAt) return Reverification.Failed(ReverificationFailure.Expired)
             when (val observation = observations[index]) {
                 is QualificationObservation.Held -> {
                     if (decidedAt >= observation.expiresAt) return Reverification.Failed(ReverificationFailure.Expired)
-                    refreshed += EligibilityCertificate(certificate.participant, certificate.kind, decidedAt, observation.expiresAt)
+                    refreshed += EligibilityProof(proof.participant, proof.kind, decidedAt, observation.expiresAt)
                 }
                 QualificationObservation.NotHeld -> return Reverification.Failed(ReverificationFailure.NotHeld)
                 QualificationObservation.Unavailable -> return Reverification.Failed(ReverificationFailure.Unconfirmed)
@@ -102,7 +102,7 @@ class EligibilityCore internal constructor(
         when (observation) {
             is QualificationObservation.Held ->
                 if (checkedAt < observation.expiresAt) {
-                    EligibilityOutcome.Eligible(EligibilityCertificate(key.participant, key.kind, checkedAt, observation.expiresAt))
+                    EligibilityOutcome.Eligible(EligibilityProof(key.participant, key.kind, checkedAt, observation.expiresAt))
                 } else {
                     EligibilityOutcome.Expired
                 }
@@ -117,7 +117,7 @@ class EligibilityCore internal constructor(
         null -> EligibilityStatus.NotChecked
         is Entry.Checking -> EligibilityStatus.Checking
         is Entry.Settled -> EligibilityStatus.Settled(
-            if (outcome is EligibilityOutcome.Eligible && !isCurrent(outcome.certificate.expiresAt)) {
+            if (outcome is EligibilityOutcome.Eligible && !isCurrent(outcome.proof.expiresAt)) {
                 EligibilityOutcome.Expired
             } else {
                 outcome

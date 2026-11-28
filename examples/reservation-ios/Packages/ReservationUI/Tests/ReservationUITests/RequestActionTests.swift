@@ -8,7 +8,7 @@ import Testing
 private let summary = BookingSummary(workshopName: "陶芸", start: EpochMillis(start), participantNames: ["アリス"])
 
 @MainActor
-private func reachUnknown(_ s: Screen) async -> StatusCheckTicket {
+private func reachUnknown(_ s: Screen) async -> LookUpReservationCapability {
     s.reservationPort.create.withLock { $0 = .noResponse }
     _ = s.viewModel.selectWorkshop(pottery.id)
     _ = s.viewModel.toggleParticipant(alice)
@@ -21,7 +21,7 @@ private func reachUnknown(_ s: Screen) async -> StatusCheckTicket {
 }
 
 @MainActor
-private func lookUpAgain(_ s: Screen, after previous: StatusCheckTicket) async -> StatusCheckTicket {
+private func lookUpAgain(_ s: Screen, after previous: LookUpReservationCapability) async -> LookUpReservationCapability {
     _ = s.viewModel.checkStatus(previous)
     let shown = await s.state {
         if case .unknown(_, let check)? = $0.status.request { return check !== previous } else { return false }
@@ -35,7 +35,7 @@ private func lookUpAgain(_ s: Screen, after previous: StatusCheckTicket) async -
 struct RequestActionTests {
     @Test func 照会と再試行の案内だけが操作になりほかのカードは操作を持たない() async {
         let s = Screen()
-        let ticket = await reachUnknown(s)
+        let capability = await reachUnknown(s)
         let other = Screen()
         other.reservationPort.create.withLock { $0 = .notCreated }
         _ = other.viewModel.selectWorkshop(pottery.id)
@@ -46,7 +46,7 @@ struct RequestActionTests {
         let rested = await other.state { if case .notCreated? = $0.status.request { return true } else { return false } }
         guard case .notCreated(_, let retry, _, _)? = rested.status.request else { Issue.record("未成立のはず"); return }
         let cards: [RequestCard] = [
-            .sending(summary), .checkingStatus(summary), .unknown(summary, check: ticket),
+            .sending(summary), .checkingStatus(summary), .unknown(summary, check: capability),
             .notCreated(summary, retry: retry, denial: nil, gate: .open),
             .soldOut(summary), .registrationClosed(summary), .eligibilityLost(summary, reason: .expired),
         ]
@@ -58,24 +58,24 @@ struct RequestActionTests {
             case .sending, .checkingStatus, .soldOut, .registrationClosed, .eligibilityLost: break
             }
         }
-        #expect(actions == [.lookingUp(ticket, on: s.viewModel), .retrying(retry, on: s.viewModel)])
+        #expect(actions == [.lookingUp(capability, on: s.viewModel), .retrying(retry, on: s.viewModel)])
     }
 
-    @Test func 操作は実行先と券を保持し同じ実行先と同じ券だけが等しい() async {
+    @Test func 操作は実行先とCapabilityを保持し同じ実行先と同じCapabilityだけが等しい() async {
         let s = Screen()
         let first = await reachUnknown(s)
         let second = await lookUpAgain(s, after: first)
         let action = RequestAction.lookingUp(first, on: s.viewModel)
 
         #expect(action == .lookingUp(first, on: s.viewModel))
-        #expect(action != .lookingUp(second, on: s.viewModel), "表示が同じでも、券が違えば別の操作")
-        #expect(action != .lookingUp(first, on: s.makeEndpoint()), "券が同じでも、実行先が違えば別の操作")
-        guard case .lookUp(let endpoint, let ticket) = action else { return }
+        #expect(action != .lookingUp(second, on: s.viewModel), "表示が同じでも、Capability が違えば別の操作")
+        #expect(action != .lookingUp(first, on: s.makeEndpoint()), "Capability が同じでも、実行先が違えば別の操作")
+        guard case .lookUp(let endpoint, let capability) = action else { return }
         #expect(endpoint.object === s.viewModel)
-        #expect(ticket.object === first)
+        #expect(capability.object === first)
     }
 
-    @Test func 実行は保持した券で照会を一度だけ出し古い操作は拒否されて要求を出さない() async {
+    @Test func 実行は保持したCapabilityで照会を一度だけ出し古い操作は拒否されて要求を出さない() async {
         let s = Screen()
         let first = await reachUnknown(s)
         let old = RequestAction.lookingUp(first, on: s.viewModel)
@@ -93,7 +93,7 @@ struct RequestActionTests {
         #expect(s.reservationPort.lookUps.withLock { $0 } == 2)
     }
 
-    @Test func 未成立の再試行も保持した券で一度だけ作成を出し古い操作は拒否される() async {
+    @Test func 未成立の再試行も保持したCapabilityで一度だけ作成を出し古い操作は拒否される() async {
         let s = Screen()
         s.reservationPort.create.withLock { $0 = .notCreated }
         _ = s.viewModel.selectWorkshop(pottery.id)

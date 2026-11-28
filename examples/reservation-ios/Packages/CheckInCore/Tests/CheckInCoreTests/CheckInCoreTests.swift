@@ -100,9 +100,9 @@ struct CheckInCoreTests {
         w.clock.set(EpochMillis(opensAt))
         _ = w.checkIn.checkIn(w.admission(record, alice))
         await w.settled(record, alice, where: isUnknown)
-        guard case .unknown(let ticket)? = w.status(record, alice) else { Issue.record("結果不明のはず"); return }
+        guard case .unknown(let capability)? = w.status(record, alice) else { Issue.record("結果不明のはず"); return }
         #expect(w.checkIn.checkIn(w.admission(record, alice)) == .rejected(.unresolved))
-        #expect(w.checkIn.checkStatus(ticket) == .accepted)
+        #expect(w.checkIn.checkStatus(capability) == .accepted)
         await w.settled(record, alice, where: isCheckedIn)
         #expect(w.checkIns.createCalls.count == 1)
         #expect(w.checkIns.lookUpCalls.calls == w.checkIns.createCalls.calls)
@@ -134,7 +134,7 @@ struct CheckInCoreTests {
         #expect(w.checkIns.createCalls.count == 1)
     }
 
-    @Test func 未成立が確定した後の再試行は明示操作で新しい試行の識別子を使い古い券では再度行えない() async {
+    @Test func 未成立が確定した後の再試行は明示操作で新しい試行の識別子を使い古いCapabilityでは再度行えない() async {
         let w = World()
         let record = await w.reserve([alice])
         w.checkIns.onCreate { _ in .notCreated }

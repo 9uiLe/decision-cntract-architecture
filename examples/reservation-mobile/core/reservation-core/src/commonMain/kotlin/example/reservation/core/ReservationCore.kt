@@ -1,7 +1,7 @@
 package example.reservation.core
 
 import example.eligibility.core.EligibilityAuthority
-import example.eligibility.core.EligibilityCertificate
+import example.eligibility.core.EligibilityProof
 import example.eligibility.core.EligibilityOutcome
 import example.eligibility.core.EligibilityRequestAcceptance
 import example.eligibility.core.EligibilityRequestRejection
@@ -111,7 +111,7 @@ class ReservationCore internal constructor(
             NewBookingRequirement.NotRequired -> Unit
         }
         if (current.draft.participants.isEmpty()) return@update current to ConfirmOutcome.EmptyParticipants
-        commit(current, ConfirmedDraft.Open.issue(workshop, current.draft.participants))
+        commit(current, ConfirmedDraftProof.Open.issue(workshop, current.draft.participants))
     }
 
     fun confirmQualified(): ConfirmOutcome = coordinator.update { current ->
@@ -125,15 +125,15 @@ class ReservationCore internal constructor(
         val readiness = participants.map { it to readinessOf(eligibility.status(it, kind), it, kind) }
         val notReady = readiness.filter { it.second is Readiness.NotReady }.map { it.first }
         if (notReady.isNotEmpty()) return@update current to ConfirmOutcome.EligibilityNotMet(notReady)
-        val certificates = readiness.map { (it.second as Readiness.Ready).certificate }
-        commit(current, ConfirmedDraft.Qualified.issue(workshop, participants, kind, certificates))
+        val proofs = readiness.map { (it.second as Readiness.Ready).proof }
+        commit(current, ConfirmedDraftProof.Qualified.issue(workshop, participants, kind, proofs))
     }
 
-    private fun commit(current: CoreSnapshot, confirmed: ConfirmedDraft): Pair<CoreSnapshot, ConfirmOutcome> =
+    private fun commit(current: CoreSnapshot, confirmed: ConfirmedDraftProof): Pair<CoreSnapshot, ConfirmOutcome> =
         current.copy(draft = current.draft.copy(confirmation = Confirmation.Confirmed(confirmed))) to
             ConfirmOutcome.Confirmed(confirmed)
 
-    fun submit(confirmed: ConfirmedDraft): Acceptance = transact { current ->
+    fun submit(confirmed: ConfirmedDraftProof): Acceptance = transact { current ->
         val confirmation = current.draft.confirmation
         if (confirmation !is Confirmation.Confirmed || confirmation.draft !== confirmed) {
             return@transact Decision.Reject(current.rejectionForUnmatched(confirmed))
@@ -152,41 +152,41 @@ class ReservationCore internal constructor(
         create(creating, next)
     }
 
-    fun checkStatus(ticket: StatusCheckTicket): Acceptance = transact { current ->
+    fun checkStatus(capability: LookUpReservationCapability): Acceptance = transact { current ->
         val request = current.request
-        if (request !is ActiveRequest.Unknown || request.check !== ticket) {
-            return@transact Decision.Reject(current.rejectionForUnmatched(ticket))
+        if (request !is ActiveRequest.Unknown || request.check !== capability) {
+            return@transact Decision.Reject(current.rejectionForUnmatched(capability))
         }
-        val checking = ActiveRequest.CheckingStatus(nextOperation(), ticket)
+        val checking = ActiveRequest.CheckingStatus(nextOperation(), capability)
         Decision.Start(
             kind = Operation.CheckStatus,
             key = null,
             accepted = current.copy(request = checking),
             interrupted = { now, _ -> now.copy(request = request) },
         ) {
-            val observation = observe(LookupObservation.Failed) { port.lookup(ticket.request) }
+            val observation = observe(LookupObservation.Failed) { port.lookup(capability.request) }
             finish { it.afterLookup(checking, observation) }
         }
     }
 
-    fun retry(ticket: RetryTicket): Acceptance = transact { current ->
+    fun retry(capability: RetryReservationCapability): Acceptance = transact { current ->
         val request = current.request
-        if (request !is ActiveRequest.NotCreated || request.retry !== ticket) {
-            return@transact Decision.Reject(current.rejectionForUnmatched(ticket))
+        if (request !is ActiveRequest.NotCreated || request.retry !== capability) {
+            return@transact Decision.Reject(current.rejectionForUnmatched(capability))
         }
-        if (isRegistrationClosed(ticket.draft.workshop)) return@transact Decision.Reject(Rejection.RegistrationClosed)
-        val creating = ActiveRequest.Creating(nextOperation(), newRequestId(), ticket.draft, trigger = ticket, resting = request)
+        if (isRegistrationClosed(capability.draft.workshop)) return@transact Decision.Reject(Rejection.RegistrationClosed)
+        val creating = ActiveRequest.Creating(nextOperation(), newRequestId(), capability.draft, trigger = capability, resting = request)
         create(creating, current.copy(request = creating))
     }
 
-    fun cancel(ticket: CancelTicket): Acceptance = transact { current ->
+    fun cancel(capability: CancelReservationCapability): Acceptance = transact { current ->
         val record = current.reservations
             .filterIsInstance<ReservationRecord.Reserved>()
-            .firstOrNull { it.cancel === ticket }
-            ?: return@transact Decision.Reject(current.rejectionForUnmatched(ticket))
+            .firstOrNull { it.cancel === capability }
+            ?: return@transact Decision.Reject(current.rejectionForUnmatched(capability))
         if (current.request.blocksCancel()) return@transact Decision.Reject(Rejection.Busy)
         if (isCancellationClosed(record.booking.workshop)) return@transact Decision.Reject(Rejection.CancellationClosed)
-        val cancelling = ActiveRequest.Cancelling(nextOperation(), record, ticket, resting = current.request)
+        val cancelling = ActiveRequest.Cancelling(nextOperation(), record, capability, resting = current.request)
         Decision.Start(
             kind = Operation.Cancel,
             key = null,
@@ -223,7 +223,7 @@ class ReservationCore internal constructor(
         }
     }
 
-    private fun recheckedAdmission(admission: ReservationAdmission): AdmissionLookup {
+    private fun recheckedAdmission(admission: ReservationAdmissionProof): AdmissionLookup {
         val reservation = admission.reservation
         val observedAt = clock.now()
         return coordinator.update { current ->
@@ -235,7 +235,7 @@ class ReservationCore internal constructor(
                     if (cancelling?.reservation == reservation) {
                         AdmissionLookup.Unconfirmed
                     } else {
-                        AdmissionLookup.Valid(CurrentAdmission(admission, observedAt))
+                        AdmissionLookup.Valid(CurrentAdmissionProof(admission, observedAt))
                     }
                 }
             }
@@ -283,18 +283,18 @@ class ReservationCore internal constructor(
             }
         }
 
-    private suspend fun permitCreate(draft: ConfirmedDraft): CreatePermission {
-        val certificates = draft.certificates
+    private suspend fun permitCreate(draft: ConfirmedDraftProof): CreatePermission {
+        val proofs = draft.proofs
         var checkedAt: EpochMillis? = null
-        if (certificates.isNotEmpty()) {
+        if (proofs.isNotEmpty()) {
             val startedAt = clock.now()
-            when (val verification = eligibility.verify(certificates)) {
+            when (val verification = eligibility.verify(proofs)) {
                 is Reverification.Verified -> {
                     val finishedAt = clock.now()
-                    if (!verification.certificates.coverExactly(draft)) {
+                    if (!verification.proofs.coverExactly(draft)) {
                         return CreatePermission.Denied(CreateDenial.EligibilityLost(ReverificationFailure.TargetMismatch))
                     }
-                    checkedAt = verification.certificates.commonCheckedAt(startedAt, finishedAt)
+                    checkedAt = verification.proofs.commonCheckedAt(startedAt, finishedAt)
                         ?: return CreatePermission.Denied(CreateDenial.EligibilityLost(ReverificationFailure.Unconfirmed))
                 }
                 is Reverification.Failed ->
@@ -309,15 +309,15 @@ class ReservationCore internal constructor(
         }
     }
 
-    // 今回の再確認で得た証明書だけを使う。全員の判定時刻が一つに揃い、再確認の呼び出し区間に入らない値
-    // （過去の証明書の再生や、別の判定の混在）は、資格を確認できなかったものとして扱う。
-    private fun List<EligibilityCertificate>.commonCheckedAt(startedAt: EpochMillis, finishedAt: EpochMillis): EpochMillis? {
+    // 今回の再確認で得た資格の Proof だけを使う。全員の判定時刻が一つに揃い、再確認の呼び出し区間に入らない値
+    // （過去の Proof の再生や、別の判定の混在）は、資格を確認できなかったものとして扱う。
+    private fun List<EligibilityProof>.commonCheckedAt(startedAt: EpochMillis, finishedAt: EpochMillis): EpochMillis? {
         val checkedAt = map { it.checkedAt }.distinct().singleOrNull() ?: return null
         return checkedAt.takeIf { it >= startedAt && it <= finishedAt }
     }
 
-    // 再確認で返った証明書が、下書きの参加者と必要資格に過不足なく対応することを確かめる。
-    private fun List<EligibilityCertificate>.coverExactly(draft: ConfirmedDraft): Boolean {
+    // 再確認で返った資格の Proof が、下書きの参加者と必要資格に過不足なく対応することを確かめる。
+    private fun List<EligibilityProof>.coverExactly(draft: ConfirmedDraftProof): Boolean {
         val kind = (draft.workshop.requirement as? NewBookingRequirement.Required)?.kind
         return size == draft.participants.size &&
             map { it.participant }.toSet() == draft.participants.toSet() &&
@@ -338,17 +338,17 @@ class ReservationCore internal constructor(
         when (observation) {
             is CreateObservation.Created -> withReserved(observation.reservation, request.draft.booking)
             CreateObservation.Full -> copy(request = ActiveRequest.SoldOut(request.draft))
-            CreateObservation.NotCreated -> copy(request = ActiveRequest.NotCreated(RetryTicket.issue(request.draft)))
+            CreateObservation.NotCreated -> copy(request = ActiveRequest.NotCreated(RetryReservationCapability.issue(request.draft)))
             CreateObservation.NoResponse ->
-                copy(request = ActiveRequest.Unknown(StatusCheckTicket(request.request, request.draft)))
+                copy(request = ActiveRequest.Unknown(LookUpReservationCapability(request.request, request.draft)))
         }
 
     private fun CoreSnapshot.afterLookup(request: ActiveRequest.CheckingStatus, observation: LookupObservation) =
         when (observation) {
-            is LookupObservation.Found -> withReserved(observation.reservation, request.ticket.draft.booking)
-            LookupObservation.NotCreated -> copy(request = ActiveRequest.NotCreated(RetryTicket.issue(request.ticket.draft)))
+            is LookupObservation.Found -> withReserved(observation.reservation, request.capability.draft.booking)
+            LookupObservation.NotCreated -> copy(request = ActiveRequest.NotCreated(RetryReservationCapability.issue(request.capability.draft)))
             LookupObservation.NotFound, LookupObservation.Failed ->
-                copy(request = ActiveRequest.Unknown(StatusCheckTicket(request.ticket.request, request.ticket.draft)))
+                copy(request = ActiveRequest.Unknown(LookUpReservationCapability(request.capability.request, request.capability.draft)))
         }
 
     private fun CoreSnapshot.afterCancel(request: ActiveRequest.Cancelling, observation: CancelObservation) =
@@ -367,18 +367,18 @@ class ReservationCore internal constructor(
         request = null,
         reservations = (
             reservations + ReservationRecord.Reserved(
-                reservation, booking, CancelTicket(reservation), null, admissionsFor(reservation, booking),
+                reservation, booking, CancelReservationCapability(reservation), null, admissionsFor(reservation, booking),
             )
         ).frozen(),
     )
 
-    private fun admissionsFor(reservation: ReservationId, booking: Booking): List<ReservationAdmission> =
+    private fun admissionsFor(reservation: ReservationId, booking: Booking): List<ReservationAdmissionProof> =
         booking.participants.map { participant ->
             when (val basis = booking.basis) {
                 BookedBasis.WithoutQualification ->
-                    ReservationAdmission.Open(reservation, participant, booking.workshop.id, booking.workshop.start)
+                    ReservationAdmissionProof.Open(reservation, participant, booking.workshop.id, booking.workshop.start)
                 is BookedBasis.WithQualification ->
-                    ReservationAdmission.Qualified(reservation, participant, booking.workshop.id, booking.workshop.start, basis.kind)
+                    ReservationAdmissionProof.Qualified(reservation, participant, booking.workshop.id, booking.workshop.start, basis.kind)
             }
         }
 
@@ -386,7 +386,7 @@ class ReservationCore internal constructor(
         request = request.resting,
         reservations = reservations.replace(request.reservation) {
             ReservationRecord.Reserved(
-                request.reservation, request.booking, CancelTicket(request.reservation), failure, request.record.admissions,
+                request.reservation, request.booking, CancelReservationCapability(request.reservation), failure, request.record.admissions,
             )
         },
     )
@@ -400,23 +400,23 @@ class ReservationCore internal constructor(
     private fun CoreSnapshot.rejectionForUnmatched(trigger: Any): Rejection {
         val duplicate = when (val running = request) {
             is ActiveRequest.Creating -> running.trigger === trigger
-            is ActiveRequest.CheckingStatus -> running.ticket === trigger
-            is ActiveRequest.Cancelling -> running.trigger === trigger || running.resting.holdsTicket(trigger)
+            is ActiveRequest.CheckingStatus -> running.capability === trigger
+            is ActiveRequest.Cancelling -> running.trigger === trigger || running.resting.holdsCapability(trigger)
             is ActiveRequest.Unknown, is ActiveRequest.NotCreated, is ActiveRequest.SoldOut,
             is ActiveRequest.RegistrationClosed, is ActiveRequest.EligibilityLost, null -> false
         }
         return if (duplicate) Rejection.Busy else Rejection.Stale
     }
 
-    private fun ActiveRequest?.holdsTicket(ticket: Any): Boolean = when (this) {
-        is ActiveRequest.Unknown -> check === ticket
-        is ActiveRequest.NotCreated -> retry === ticket
+    private fun ActiveRequest?.holdsCapability(capability: Any): Boolean = when (this) {
+        is ActiveRequest.Unknown -> check === capability
+        is ActiveRequest.NotCreated -> retry === capability
         is ActiveRequest.Creating, is ActiveRequest.CheckingStatus, is ActiveRequest.Cancelling,
         is ActiveRequest.SoldOut, is ActiveRequest.RegistrationClosed, is ActiveRequest.EligibilityLost, null -> false
     }
 
-    // 期限で拒否した送信は、対象の下書きに結び付けて結果を残す。未成立の再試行券は失わせない。
-    private fun ActiveRequest?.withClosedResult(draft: ConfirmedDraft): ActiveRequest? = when (this) {
+    // 期限で拒否した送信は、対象の下書きに結び付けて結果を残す。未成立の再試行の Capability は失わせない。
+    private fun ActiveRequest?.withClosedResult(draft: ConfirmedDraftProof): ActiveRequest? = when (this) {
         null, is ActiveRequest.SoldOut, is ActiveRequest.RegistrationClosed, is ActiveRequest.EligibilityLost ->
             ActiveRequest.RegistrationClosed(draft)
         is ActiveRequest.NotCreated, is ActiveRequest.Creating, is ActiveRequest.CheckingStatus,
@@ -454,8 +454,8 @@ class ReservationCore internal constructor(
     private fun readinessOfOutcome(outcome: EligibilityOutcome, participant: ParticipantId, kind: QualificationKind): Readiness =
         when (outcome) {
             is EligibilityOutcome.Eligible ->
-                if (outcome.certificate.participant == participant && outcome.certificate.kind == kind) {
-                    Readiness.Ready(outcome.certificate)
+                if (outcome.proof.participant == participant && outcome.proof.kind == kind) {
+                    Readiness.Ready(outcome.proof)
                 } else {
                     Readiness.NotReady
                 }
@@ -469,7 +469,7 @@ class ReservationCore internal constructor(
 
     private fun nextOperation(): OperationId = OperationId(++lastOperation)
 
-    // 外部要求は Core 全体で同時に一つだけ。業務上の重複（Busy）と古い券（Stale）は、受付の判断が先に区別する。
+    // 外部要求は Core 全体で同時に一つだけ。業務上の重複（Busy）と古い Capability（Stale）は、受付の判断が先に区別する。
     private fun policyOf(held: Operation, incoming: Operation): ConflictPolicy = when (held) {
         Operation.Create, Operation.CheckStatus, Operation.Cancel -> when (incoming) {
             Operation.Create, Operation.CheckStatus, Operation.Cancel -> ConflictPolicy.RejectNew
@@ -484,7 +484,7 @@ class ReservationCore internal constructor(
     private enum class Operation { Create, CheckStatus, Cancel }
 
     private sealed interface Readiness {
-        class Ready(val certificate: EligibilityCertificate) : Readiness
+        class Ready(val proof: EligibilityProof) : Readiness
         data object NotReady : Readiness
     }
 

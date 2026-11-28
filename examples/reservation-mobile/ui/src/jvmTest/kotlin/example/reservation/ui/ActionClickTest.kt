@@ -80,7 +80,7 @@ private fun RequestCard.actionOrNull(endpoint: ReservationViewModel): RequestAct
     else -> null
 }
 
-private fun ticketOf(card: RequestCard): Any? = when (card) {
+private fun capabilityOf(card: RequestCard): Any? = when (card) {
     is RequestCard.Unknown -> card.check
     is RequestCard.NotCreated -> card.retry
     else -> null
@@ -91,9 +91,9 @@ private val cachedByDisplay: StatusComponent = { status, endpoint ->
     CachedButton(card, remember(card.summary) { card.actionOrNull(endpoint) })
 }
 
-private val cachedByTicket: StatusComponent = { status, endpoint ->
+private val cachedByCapability: StatusComponent = { status, endpoint ->
     val card = checkNotNull(status.request)
-    CachedButton(card, remember(ticketOf(card)) { card.actionOrNull(endpoint) })
+    CachedButton(card, remember(capabilityOf(card)) { card.actionOrNull(endpoint) })
 }
 
 private data class Shown(val status: StatusState, val endpoint: ReservationViewModel)
@@ -173,9 +173,9 @@ private val staleMessage = rejectionMessage(Rejection.Stale)
 private val closedMessage = rejectionMessage(Rejection.RegistrationClosed)
 
 class ActionClickTest {
-    private class SameDestinationNewTicket(val s: ActionSession, val endpoint: ReservationViewModel, val first: Shown, val second: Shown)
+    private class SameDestinationNewCapability(val s: ActionSession, val endpoint: ReservationViewModel, val first: Shown, val second: Shown)
 
-    private fun sameDestinationNewTicket(scope: TestScope): SameDestinationNewTicket {
+    private fun sameDestinationNewCapability(scope: TestScope): SameDestinationNewCapability {
         val s = ActionSession(scope)
         val endpoint = s.endpoint()
         s.submit(endpoint, CreateObservation.NoResponse)
@@ -183,18 +183,18 @@ class ActionClickTest {
         s.lookUp(endpoint, LookupObservation.Failed)
         val second = Shown(s.status, endpoint)
         assertEquals(first.status.request?.summary, second.status.request?.summary)
-        assertNotEquals(ticketOf(first.status.request!!), ticketOf(second.status.request!!))
+        assertNotEquals(capabilityOf(first.status.request!!), capabilityOf(second.status.request!!))
         assertEquals(listOf(RequestId("R1")), s.port.lookupCalls)
-        return SameDestinationNewTicket(s, endpoint, first, second)
+        return SameDestinationNewCapability(s, endpoint, first, second)
     }
 
     @Test
-    fun `同じ表示で券だけが替わっても、更新後の照会は新しい券で同じ要求へ届く`() = runComposeUiTest {
-        val t = sameDestinationNewTicket(TestScope())
+    fun `同じ表示で Capability だけが替わっても、更新後の照会は新しい Capability で同じ要求へ届く`() = runComposeUiTest {
+        val t = sameDestinationNewCapability(TestScope())
         val host = host(productComponent, t.first)
         val before = onNodeWithTag("request-unknown").fetchSemanticsNode().id
         refresh(host, t.second, "request-unknown", "lookup-button", "結果不明", "状況を照会する")
-        assertEquals(before, onNodeWithTag("request-unknown").fetchSemanticsNode().id, "券で画面の identity を変えない")
+        assertEquals(before, onNodeWithTag("request-unknown").fetchSemanticsNode().id, "Capability で画面の identity を変えない")
 
         click("lookup-button") { t.s.settle() }
         assertEquals(listOf(RequestId("R1"), RequestId("R1")), t.s.port.lookupCalls)
@@ -202,8 +202,8 @@ class ActionClickTest {
     }
 
     @Test
-    fun `表示だけをキーにした操作の保持は、券が替わった後の照会を拒否される`() = runComposeUiTest {
-        val t = sameDestinationNewTicket(TestScope())
+    fun `表示だけをキーにした操作の保持は、Capability が替わった後の照会を拒否される`() = runComposeUiTest {
+        val t = sameDestinationNewCapability(TestScope())
         val host = host(cachedByDisplay, t.first)
         refresh(host, t.second, "request-cached", "lookup-button", "結果不明", "状況を照会する")
 
@@ -213,8 +213,8 @@ class ActionClickTest {
     }
 
     @Test
-    fun `表示の等価性で更新を落とす流れは、券が替わった後の照会を拒否される`() = runComposeUiTest {
-        val t = sameDestinationNewTicket(TestScope())
+    fun `表示の等価性で更新を落とす流れは、Capability が替わった後の照会を拒否される`() = runComposeUiTest {
+        val t = sameDestinationNewCapability(TestScope())
         val host = host(productComponent, t.first, dedupeByDisplay = true)
         refresh(host, t.second, "request-unknown", "lookup-button", "結果不明", "状況を照会する")
 
@@ -253,7 +253,7 @@ class ActionClickTest {
     }
 
     @Test
-    fun `表示だけをキーにした操作の保持は、新しい要求ではなく古い要求の券を使って拒否される`() = runComposeUiTest {
+    fun `表示だけをキーにした操作の保持は、新しい要求ではなく古い要求の Capability を使って拒否される`() = runComposeUiTest {
         val t = newRequest(TestScope())
         val host = host(cachedByDisplay, t.first)
         refresh(host, t.second, "request-cached", "lookup-button", "結果不明", "状況を照会する")
@@ -281,7 +281,7 @@ class ActionClickTest {
     }
 
     @Test
-    fun `同じ券でも実行先が替わったら、更新後の再試行は新しい実行先へ届く`() = runComposeUiTest {
+    fun `同じ Capability でも実行先が替わったら、更新後の再試行は新しい実行先へ届く`() = runComposeUiTest {
         val t = newEndpoint(TestScope())
         val host = host(productComponent, Shown(t.shown, t.old))
         refresh(host, Shown(t.shown, t.renewed), "request-not-created", "retry-button", "未成立が確定", "再試行する")
@@ -293,9 +293,9 @@ class ActionClickTest {
     }
 
     @Test
-    fun `券だけをキーにした操作の保持は、実行先が替わった後も古い実行先へ届く`() = runComposeUiTest {
+    fun `Capability だけをキーにした操作の保持は、実行先が替わった後も古い実行先へ届く`() = runComposeUiTest {
         val t = newEndpoint(TestScope())
-        val host = host(cachedByTicket, Shown(t.shown, t.old))
+        val host = host(cachedByCapability, Shown(t.shown, t.old))
         refresh(host, Shown(t.shown, t.renewed), "request-cached", "retry-button", "未成立が確定", "再試行する")
 
         click("retry-button") { t.s.settle() }
@@ -316,7 +316,7 @@ class ViewModelStateClickTest {
     fun restoreMain() = Dispatchers.resetMain()
 
     @Test
-    fun `ViewModel の状態の流れが中間の表示なしで同じ表示の新しい券へ進んでも、次の照会は新しい券で届く`() = runComposeUiTest {
+    fun `ViewModel の状態の流れが中間の表示なしで同じ表示の新しい Capability へ進んでも、次の照会は新しい Capability で届く`() = runComposeUiTest {
         val s = ActionSession(TestScope())
         val endpoint = s.endpoint()
         s.submit(endpoint, CreateObservation.NoResponse)

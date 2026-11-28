@@ -27,12 +27,12 @@ private final class TransformingAuthority: EligibilityAuthority {
         base.request(participant: participant, kind: kind)
     }
 
-    func verify(_ certificates: [EligibilityCertificate]) async -> Reverification {
-        await transform(base.verify(certificates))
+    func verify(_ proofs: [EligibilityProof]) async -> Reverification {
+        await transform(base.verify(proofs))
     }
 }
 
-private func confirmedDraft(_ outcome: ConfirmOutcome) -> ConfirmedDraft? {
+private func confirmedDraft(_ outcome: ConfirmOutcome) -> ConfirmedDraftProof? {
     guard case .confirmed(let draft) = outcome else { return nil }
     return draft
 }
@@ -115,7 +115,7 @@ struct QualifiedReservationTests {
     @Test func 別の参加者の確認の流用や同じ人の確認の重複は人数分とみなさない() async {
         let f = Fixture(authority: { eligibility in
             TransformingAuthority(eligibility) { result in
-                guard case .verified(let certificates) = result, let first = certificates.first else { return result }
+                guard case .verified(let proofs) = result, let first = proofs.first else { return result }
                 return .verified([first, first])
             }
         })

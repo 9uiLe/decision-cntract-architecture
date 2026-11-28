@@ -141,20 +141,20 @@ struct CompileFixtureRuleTests {
 
 @Suite
 struct EvidenceRuleTests {
-    private let source = "public final class Ticket: IssuedEvidence {\n    init() {}\n}\n"
+    private let source = "public final class Capability: IssuedEvidence {\n    init() {}\n}\n"
 
     @Test func 発行物を見つけて置き場所と形と負例を確かめる() {
-        let declarations = evidenceDeclarations(source: source, file: "Packages/X/Sources/X/TicketEvidence.swift")
-        #expect(declarations == [EvidenceDeclaration(type: "Ticket", file: "Packages/X/Sources/X/TicketEvidence.swift", isPublicFinalClass: true)])
-        #expect(evidenceViolations(declarations, fixtureNames: ["ForgeTicket"]).isEmpty)
+        let declarations = evidenceDeclarations(source: source, file: "Packages/X/Sources/X/CapabilityEvidence.swift")
+        #expect(declarations == [EvidenceDeclaration(type: "Capability", file: "Packages/X/Sources/X/CapabilityEvidence.swift", isPublicFinalClass: true)])
+        #expect(evidenceViolations(declarations, fixtureNames: ["ForgeCapability"]).isEmpty)
     }
 
     @Test func 置き場所と形と負例の欠けを検出する() {
-        let misplaced = evidenceDeclarations(source: source, file: "Packages/X/Sources/X/Ticket.swift")
-        #expect(evidenceViolations(misplaced, fixtureNames: ["ForgeTicket"]).map(\.rule) == ["evidence-location"])
-        let open = evidenceDeclarations(source: "open class Ticket: IssuedEvidence {}\n", file: "TicketEvidence.swift")
-        #expect(evidenceViolations(open, fixtureNames: ["ForgeTicket"]).map(\.rule) == ["evidence-shape"])
-        let declarations = evidenceDeclarations(source: source, file: "TicketEvidence.swift")
+        let misplaced = evidenceDeclarations(source: source, file: "Packages/X/Sources/X/Capability.swift")
+        #expect(evidenceViolations(misplaced, fixtureNames: ["ForgeCapability"]).map(\.rule) == ["evidence-location"])
+        let open = evidenceDeclarations(source: "open class Capability: IssuedEvidence {}\n", file: "CapabilityEvidence.swift")
+        #expect(evidenceViolations(open, fixtureNames: ["ForgeCapability"]).map(\.rule) == ["evidence-shape"])
+        let declarations = evidenceDeclarations(source: source, file: "CapabilityEvidence.swift")
         #expect(evidenceViolations(declarations, fixtureNames: []).map(\.rule) == ["evidence-fixture"])
     }
 

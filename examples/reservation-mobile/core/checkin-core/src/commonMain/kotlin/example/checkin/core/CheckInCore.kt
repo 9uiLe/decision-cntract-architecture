@@ -5,7 +5,7 @@ import example.kernel.EpochMillis
 import example.kernel.observeWithTimeout
 import example.reservation.core.AdmissionLookup
 import example.reservation.core.AdmissionSource
-import example.reservation.core.ReservationAdmission
+import example.reservation.core.ReservationAdmissionProof
 import dca.foundation.Admission
 import dca.foundation.ConflictPolicy
 import dca.foundation.Coordinator
@@ -42,7 +42,7 @@ class CheckInCore internal constructor(
 
     val snapshot: StateFlow<CheckInSnapshot> = coordinator.project(::CheckInSnapshot)
 
-    fun checkIn(admission: ReservationAdmission): CheckInAcceptance {
+    fun checkIn(admission: ReservationAdmissionProof): CheckInAcceptance {
         val key = CheckInKey(admission.reservation, admission.participant)
         return begin(key, admission) { current ->
             when (current) {
@@ -54,12 +54,12 @@ class CheckInCore internal constructor(
         }
     }
 
-    fun retry(ticket: CheckInRetryTicket): CheckInAcceptance {
-        val admission = ticket.admission
+    fun retry(capability: RetryCheckInCapability): CheckInAcceptance {
+        val admission = capability.admission
         val key = CheckInKey(admission.reservation, admission.participant)
         return begin(key, admission) { current ->
             when (current) {
-                is ParticipantCheckIn.NotCreated -> if (current.retry === ticket) null else CheckInRejection.Stale
+                is ParticipantCheckIn.NotCreated -> if (current.retry === capability) null else CheckInRejection.Stale
                 is ParticipantCheckIn.Processing -> CheckInRejection.Busy
                 null, ParticipantCheckIn.CheckedIn, is ParticipantCheckIn.Unknown, is ParticipantCheckIn.NotAdmitted ->
                     CheckInRejection.Stale
@@ -68,12 +68,12 @@ class CheckInCore internal constructor(
     }
 
     // 結果不明の間は元の試行を照会する。新しい受付は作らず、受付時間が過ぎた後も続けられる。
-    fun checkStatus(ticket: CheckInStatusTicket): CheckInAcceptance {
-        val admission = ticket.admission
+    fun checkStatus(capability: LookUpCheckInCapability): CheckInAcceptance {
+        val admission = capability.admission
         val key = CheckInKey(admission.reservation, admission.participant)
         return transact { entries ->
             val current = entries[key]
-            if (current !is ParticipantCheckIn.Unknown || current.check !== ticket) {
+            if (current !is ParticipantCheckIn.Unknown || current.check !== capability) {
                 val duplicate = current is ParticipantCheckIn.Processing
                 return@transact Decision.Reject(if (duplicate) CheckInRejection.Busy else CheckInRejection.Stale)
             }
@@ -83,11 +83,11 @@ class CheckInCore internal constructor(
                 accepted = entries + (key to ParticipantCheckIn.Processing(ProcessingStage.LookingUp)),
                 interrupted = { now, _ -> now + (key to current) },
             ) {
-                val next = when (observe(CheckInLookupObservation.Failed) { port.lookup(ticket.attempt) }) {
+                val next = when (observe(CheckInLookupObservation.Failed) { port.lookup(capability.attempt) }) {
                     CheckInLookupObservation.Found -> ParticipantCheckIn.CheckedIn
-                    CheckInLookupObservation.NotCreated -> ParticipantCheckIn.NotCreated(CheckInRetryTicket.issue(admission))
+                    CheckInLookupObservation.NotCreated -> ParticipantCheckIn.NotCreated(RetryCheckInCapability.issue(admission))
                     CheckInLookupObservation.NotFound, CheckInLookupObservation.Failed ->
-                        ParticipantCheckIn.Unknown(CheckInStatusTicket(ticket.attempt, admission))
+                        ParticipantCheckIn.Unknown(LookUpCheckInCapability(capability.attempt, admission))
                 }
                 finish { it + (key to next) }
             }
@@ -96,7 +96,7 @@ class CheckInCore internal constructor(
 
     private fun begin(
         key: CheckInKey,
-        admission: ReservationAdmission,
+        admission: ReservationAdmissionProof,
         precondition: (ParticipantCheckIn?) -> CheckInRejection?,
     ): CheckInAcceptance = transact { entries ->
         val current = entries[key]
@@ -106,7 +106,7 @@ class CheckInCore internal constructor(
             Window.Closed -> return@transact Decision.Reject(CheckInRejection.Closed)
             Window.Open -> Unit
         }
-        var sent: CheckInStatusTicket? = null
+        var sent: LookUpCheckInCapability? = null
         Decision.Start(
             kind = Operation.CheckIn,
             key = key,
@@ -142,8 +142,8 @@ class CheckInCore internal constructor(
     // 照会中に受付時間が終わる場合があるため、受付作成前に時刻を確認し直す。
     private suspend fun Running<Map<CheckInKey, ParticipantCheckIn>>.proceed(
         key: CheckInKey,
-        requested: ReservationAdmission,
-        onSending: (CheckInStatusTicket) -> Unit,
+        requested: ReservationAdmissionProof,
+        onSending: (LookUpCheckInCapability) -> Unit,
     ) {
         val askedAt = clock.now()
         val lookup = try {
@@ -174,25 +174,25 @@ class CheckInCore internal constructor(
         }
         if (!settle { it + (key to ParticipantCheckIn.Processing(ProcessingStage.Recording)) }) return
         val attempt = newAttemptId()
-        val statusTicket = CheckInStatusTicket(attempt, admission)
+        val lookUpCapability = LookUpCheckInCapability(attempt, admission)
         val next: ParticipantCheckIn = when (
             observe(CheckInCreateObservation.NoResponse) {
                 currentCoroutineContext().ensureActive()
-                onSending(statusTicket)
+                onSending(lookUpCapability)
                 port.create(attempt, key.reservation, key.participant)
             }
         ) {
             CheckInCreateObservation.Recorded, CheckInCreateObservation.AlreadyRecorded -> ParticipantCheckIn.CheckedIn
-            CheckInCreateObservation.NotCreated -> ParticipantCheckIn.NotCreated(CheckInRetryTicket.issue(admission))
-            CheckInCreateObservation.NoResponse -> ParticipantCheckIn.Unknown(statusTicket)
+            CheckInCreateObservation.NotCreated -> ParticipantCheckIn.NotCreated(RetryCheckInCapability.issue(admission))
+            CheckInCreateObservation.NoResponse -> ParticipantCheckIn.Unknown(lookUpCapability)
         }
         finish { it + (key to next) }
     }
 
-    private fun ReservationAdmission.isFor(key: CheckInKey, requested: ReservationAdmission): Boolean =
+    private fun ReservationAdmissionProof.isFor(key: CheckInKey, requested: ReservationAdmissionProof): Boolean =
         reservation == key.reservation && participant == key.participant && session == requested.session
 
-    private fun Running<Map<CheckInKey, ParticipantCheckIn>>.deny(key: CheckInKey, admission: ReservationAdmission, denial: Denial) {
+    private fun Running<Map<CheckInKey, ParticipantCheckIn>>.deny(key: CheckInKey, admission: ReservationAdmissionProof, denial: Denial) {
         finish { it + (key to ParticipantCheckIn.NotAdmitted(denial, admission)) }
     }
 

@@ -20,11 +20,11 @@ import example.reservation.core.AdmissionLookup
 import example.reservation.core.AdmissionUnavailableReason
 import example.reservation.core.Catalog
 import example.reservation.core.ConfirmOutcome
-import example.reservation.core.ConfirmedDraft
+import example.reservation.core.ConfirmedDraftProof
 import example.reservation.core.NewBookingRequirement
 import example.reservation.core.Participant
 import example.reservation.core.RequestId
-import example.reservation.core.ReservationAdmission
+import example.reservation.core.ReservationAdmissionProof
 import example.reservation.core.ReservationId
 import example.reservation.core.ReservationRecord
 import example.reservation.core.Workshop
@@ -96,7 +96,7 @@ private class Harness(private val scope: TestScope, var now: Long = START - 72 *
         scope.runCurrent()
     }
 
-    fun confirmAdvanced(): ConfirmedDraft = (reservation.confirmQualified() as ConfirmOutcome.Confirmed).draft
+    fun confirmAdvanced(): ConfirmedDraftProof = (reservation.confirmQualified() as ConfirmOutcome.Confirmed).draft
 
     fun reserveAdvanced(who: List<ParticipantId> = listOf(akari, kota)): ReservationRecord.Reserved {
         selectAdvanced(who)
@@ -106,7 +106,7 @@ private class Harness(private val scope: TestScope, var now: Long = START - 72 *
         return reservation.snapshot.value.reservations.last() as ReservationRecord.Reserved
     }
 
-    fun admission(record: ReservationRecord.Reserved, who: ParticipantId): ReservationAdmission =
+    fun admission(record: ReservationRecord.Reserved, who: ParticipantId): ReservationAdmissionProof =
         record.admissions.single { it.participant == who }
 
     fun checkInState(record: ReservationRecord.Reserved, who: ParticipantId): ParticipantCheckIn? =

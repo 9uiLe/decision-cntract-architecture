@@ -45,7 +45,7 @@ class RequestActionTest {
     }
 
     @Test
-    fun `操作は実行先と券を保持し、同じ実行先と同じ券だけが等しい`() = runTest {
+    fun `操作は実行先と Capability を保持し、同じ実行先と同じ Capability だけが等しい`() = runTest {
         val s = ActionSession(this)
         val endpoint = s.endpoint()
         s.submit(endpoint, CreateObservation.NoResponse)
@@ -55,16 +55,16 @@ class RequestActionTest {
 
         val action = first.boundTo(endpoint)
         assertSame(endpoint, action.endpoint)
-        assertSame(first.check, action.ticket)
+        assertSame(first.check, action.capability)
         assertEquals(action, first.boundTo(endpoint))
         assertEquals(action.hashCode(), first.boundTo(endpoint).hashCode())
         assertEquals(first.summary, second.summary)
-        assertNotEquals(action, second.boundTo(endpoint), "表示が同じでも、券が違えば別の操作")
-        assertNotEquals(action, first.boundTo(s.endpoint()), "券が同じでも、実行先が違えば別の操作")
+        assertNotEquals(action, second.boundTo(endpoint), "表示が同じでも、Capability が違えば別の操作")
+        assertNotEquals(action, first.boundTo(s.endpoint()), "Capability が同じでも、実行先が違えば別の操作")
     }
 
     @Test
-    fun `実行は保持した券で Core の照会を一度だけ出し、古い操作は拒否されて要求を出さない`() = runTest {
+    fun `実行は保持した Capability で Core の照会を一度だけ出し、古い操作は拒否されて要求を出さない`() = runTest {
         val s = ActionSession(this)
         val endpoint = s.endpoint()
         s.submit(endpoint, CreateObservation.NoResponse)
@@ -84,7 +84,7 @@ class RequestActionTest {
     }
 
     @Test
-    fun `未成立の再試行も保持した券で一度だけ作成を出し、古い操作は拒否される`() = runTest {
+    fun `未成立の再試行も保持した Capability で一度だけ作成を出し、古い操作は拒否される`() = runTest {
         val s = ActionSession(this)
         val endpoint = s.endpoint()
         s.submit(endpoint, CreateObservation.NotCreated)

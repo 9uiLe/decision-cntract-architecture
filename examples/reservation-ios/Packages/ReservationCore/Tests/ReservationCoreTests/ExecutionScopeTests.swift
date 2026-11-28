@@ -30,28 +30,28 @@ struct ExecutionScopeTests {
         f.core.scope.end()
 
         #expect(await receipt.result() == nil)
-        guard case .unknown(let ticket)? = f.snapshot.request else { Issue.record("結果不明のはず"); return }
-        #expect(ticket.request == RequestId("req-1"))
+        guard case .unknown(let capability)? = f.snapshot.request else { Issue.record("結果不明のはず"); return }
+        #expect(capability.request == RequestId("req-1"))
         #expect(f.snapshot.reservations.isEmpty)
     }
 
-    @Test func 照会中に実行スコープを終えると照会前の結果不明と券に戻る() async throws {
+    @Test func 照会中に実行スコープを終えると照会前の結果不明とCapabilityに戻る() async throws {
         let f = Fixture()
         f.port.onCreate { _ in .noResponse }
         guard case .accepted(let creation) = f.core.submit(f.confirmed()),
-            case .unknown(let ticket)? = await creation.result()
+            case .unknown(let capability)? = await creation.result()
         else {
             Issue.record("作成の結果は不明のはず")
             return
         }
         let response = Deferred<LookupObservation>()
         f.port.onLookUp { _ in await response.wait() ?? .failed }
-        guard case .accepted(let lookup) = f.core.checkStatus(ticket) else { Issue.record("照会を受け付けるはず"); return }
+        guard case .accepted(let lookup) = f.core.checkStatus(capability) else { Issue.record("照会を受け付けるはず"); return }
         await f.port.lookUpCalls.waitUntil(count: 1)
         f.core.scope.end()
 
         #expect(await lookup.result() == nil)
         guard case .unknown(let restored)? = f.snapshot.request else { Issue.record("結果不明に戻るはず"); return }
-        #expect(restored === ticket)
+        #expect(restored === capability)
     }
 }

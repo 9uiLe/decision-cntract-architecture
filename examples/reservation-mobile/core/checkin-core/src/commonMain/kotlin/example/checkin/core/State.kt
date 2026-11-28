@@ -4,25 +4,25 @@ import example.kernel.DecisionResult
 import example.kernel.IssuedEvidence
 import example.kernel.ParticipantId
 import example.reservation.core.AdmissionUnavailableReason
-import example.reservation.core.ReservationAdmission
+import example.reservation.core.ReservationAdmissionProof
 import example.reservation.core.ReservationId
 import kotlin.jvm.JvmSynthetic
 
 data class CheckInKey(val reservation: ReservationId, val participant: ParticipantId)
 
 @IssuedEvidence
-class CheckInStatusTicket internal constructor(
+class LookUpCheckInCapability internal constructor(
     internal val attempt: CheckInAttemptId,
-    internal val admission: ReservationAdmission,
+    internal val admission: ReservationAdmissionProof,
 )
 
 @IssuedEvidence
-class CheckInRetryTicket private constructor(
-    internal val admission: ReservationAdmission,
+class RetryCheckInCapability private constructor(
+    internal val admission: ReservationAdmissionProof,
 ) {
     companion object {
         @JvmSynthetic
-        internal fun issue(admission: ReservationAdmission): CheckInRetryTicket = CheckInRetryTicket(admission)
+        internal fun issue(admission: ReservationAdmissionProof): RetryCheckInCapability = RetryCheckInCapability(admission)
     }
 }
 
@@ -44,9 +44,9 @@ enum class ProcessingStage { ConfirmingReservation, Recording, LookingUp }
 sealed interface ParticipantCheckIn {
     data class Processing(val stage: ProcessingStage) : ParticipantCheckIn
     data object CheckedIn : ParticipantCheckIn
-    class Unknown internal constructor(val check: CheckInStatusTicket) : ParticipantCheckIn
-    class NotCreated internal constructor(val retry: CheckInRetryTicket) : ParticipantCheckIn
-    class NotAdmitted internal constructor(val denial: Denial, internal val admission: ReservationAdmission) : ParticipantCheckIn
+    class Unknown internal constructor(val check: LookUpCheckInCapability) : ParticipantCheckIn
+    class NotCreated internal constructor(val retry: RetryCheckInCapability) : ParticipantCheckIn
+    class NotAdmitted internal constructor(val denial: Denial, internal val admission: ReservationAdmissionProof) : ParticipantCheckIn
 }
 
 data class CheckInSnapshot(val entries: Map<CheckInKey, ParticipantCheckIn>)

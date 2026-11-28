@@ -35,7 +35,7 @@ targets:
     info:
       path: ActionFixture/Info.plist
       properties:
-        CFBundleDisplayName: 操作券の試験
+        CFBundleDisplayName: Capability の試験
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

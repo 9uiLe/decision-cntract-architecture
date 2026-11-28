@@ -24,8 +24,8 @@ public enum ProcessingStage: Sendable { case confirmingReservation, recording, l
 public enum ParticipantCheckIn: Sendable {
     case processing(ProcessingStage)
     case checkedIn
-    case unknown(CheckInStatusTicket)
-    case notCreated(CheckInRetryTicket)
+    case unknown(LookUpCheckInCapability)
+    case notCreated(RetryCheckInCapability)
     case notAdmitted(Denial)
 }
 

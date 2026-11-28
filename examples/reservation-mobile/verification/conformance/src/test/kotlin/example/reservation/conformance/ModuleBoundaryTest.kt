@@ -76,8 +76,8 @@ class ModuleBoundaryTest {
 
     @Test
     fun `基準の来場受付 Core が参加資格の型を import する例を、禁止依存として検出する`() {
-        val source = "package example.checkin.core\nimport example.eligibility.core.EligibilityCertificate\nimport example.reservation.core.ReservationAdmission\n"
-        assertEquals(listOf("example.eligibility.core.EligibilityCertificate"), importViolations("checkin-core", source))
+        val source = "package example.checkin.core\nimport example.eligibility.core.EligibilityProof\nimport example.reservation.core.ReservationAdmissionProof\n"
+        assertEquals(listOf("example.eligibility.core.EligibilityProof"), importViolations("checkin-core", source))
         assertTrue(importViolations("reservation-core", source).isEmpty())
     }
 

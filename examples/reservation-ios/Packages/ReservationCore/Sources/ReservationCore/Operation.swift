@@ -3,7 +3,7 @@ import DCAFoundation
 extension ReservationCore {
     enum Operation: Hashable, Sendable { case create, checkStatus, cancel }
 
-    // 外部要求は Core 全体で同時に一つだけ。業務上の重複（Busy）と古い券（Stale）は、受付の判断が先に区別する。
+    // 外部要求は Core 全体で同時に一つだけ。業務上の重複（Busy）と古い Capability（Stale）は、受付の判断が先に区別する。
     static func policy(held: Operation, incoming: Operation) -> ConflictPolicy {
         switch held {
         case .create, .checkStatus, .cancel:

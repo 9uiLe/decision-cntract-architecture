@@ -15,7 +15,7 @@ import org.jetbrains.kotlin.psi.KtProperty
 class BoundActionEquality(config: Config) :
     Rule(
         config,
-        "実行先と操作券を束ねた型は、構成要素すべてを比べる data class で宣言する。",
+        "実行先と Capability を束ねた型は、構成要素すべてを比べる data class で宣言する。",
     ),
     RequiresAnalysisApi {
 
@@ -36,7 +36,7 @@ class BoundActionEquality(config: Config) :
                 declaration is KtNamedFunction && declaration.name in setOf("equals", "hashCode") ->
                     report(Finding(Entity.from(declaration), "equals と hashCode を手書きせず、data class の構成要素の比較に任せてください。"))
                 declaration is KtProperty && (declaration.hasInitializer() || declaration.hasDelegate() || declaration.isVar) ->
-                    report(Finding(Entity.from(declaration), "本体の状態は等価性に入りません。実行先と券は主コンストラクタで保持してください。"))
+                    report(Finding(Entity.from(declaration), "本体の状態は等価性に入りません。実行先と Capability は主コンストラクタで保持してください。"))
             }
         }
     }

@@ -22,7 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import example.kernel.ParticipantId
-import example.reservation.core.ConfirmedDraft
+import example.reservation.core.ConfirmedDraftProof
 
 @Composable
 fun SessionDetailsScreen(
@@ -30,7 +30,7 @@ fun SessionDetailsScreen(
     onToggle: (ParticipantId) -> Unit,
     onRequestEligibility: () -> Unit,
     onConfirm: () -> Unit,
-    onSubmit: (ConfirmedDraft) -> Unit,
+    onSubmit: (ConfirmedDraftProof) -> Unit,
 ) {
     val workshop = state.workshop
     if (workshop == null) {
@@ -117,7 +117,7 @@ private fun RequirementText(requirement: RequirementView) {
 }
 
 @Composable
-private fun StageContent(state: DetailsState, onConfirm: () -> Unit, onSubmit: (ConfirmedDraft) -> Unit) {
+private fun StageContent(state: DetailsState, onConfirm: () -> Unit, onSubmit: (ConfirmedDraftProof) -> Unit) {
     when (val stage = state.stage) {
         DetailsStage.Editing -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
