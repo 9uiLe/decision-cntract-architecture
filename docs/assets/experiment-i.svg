@@ -25,7 +25,7 @@
   <path d="M260 147H285" fill="none" stroke="#47647b" stroke-width="2" marker-end="url(#arrow)"/>
   <rect x="290" y="93" width="220" height="108" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
   <text x="305" y="126" class="body" text-anchor="start">見直す判断</text>
-  <text x="305" y="158" class="small" text-anchor="start">受付に資格証明書を渡す</text>
+  <text x="305" y="158" class="small" text-anchor="start">受付に Proof を渡す</text>
   <text x="305" y="183" class="small" text-anchor="start">旧呼び出しを型で検出</text>
   <path d="M510 147H535" fill="none" stroke="#47647b" stroke-width="2" marker-end="url(#arrow)"/>
   <rect x="540" y="93" width="220" height="108" rx="12" fill="#ecfdf5" stroke="#cbd5e1"/>

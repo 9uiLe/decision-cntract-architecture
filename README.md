@@ -12,7 +12,7 @@ Core が確認済みの予約内容を発行し、送信にはその値を要求
 
 ![予約の送信には確認済みの内容が必要。結果不明なら元の要求を照会し、未成立が確定したら期限内に再試行できる。](docs/assets/decision-contract.svg)
 
-結果を `sealed` 型で表し、画面への変換を `else` のない `when` で書くと、結果を追加したときに対応漏れをコンパイラが検出します。Core は操作券を現在の状態と照合し、新しく予約要求を送る直前に期限を確認します。開始時刻ちょうどに作成要求を送らないことはテストで確かめられます。 [JVM 版の図解](examples/reservation-jvm/docs/README.md) · [設計思想と判断契約](docs/architecture.md)
+結果を `sealed` 型で表し、画面への変換を `else` のない `when` で書くと、結果を追加したときに対応漏れをコンパイラが検出します。Core は Capability を現在の状態と照合し、新しく予約要求を送る直前に期限を確認します。開始時刻ちょうどに作成要求を送らないことはテストで確かめられます。 [JVM 版の図解](examples/reservation-jvm/docs/README.md) · [設計思想と判断契約](docs/architecture.md)
 
 ## 仕様変更で何が見つかるか
 

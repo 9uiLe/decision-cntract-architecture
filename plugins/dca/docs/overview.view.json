@@ -839,7 +839,7 @@
     },
     {
       "path": "skills/change/SKILL.md",
-      "sha256": "ff9dbf07a6bd03ca59ed3a67af04945368809ab233b0477d7cd29ee31307cf9e"
+      "sha256": "e0c307f7ba671ab1b6979aaacb797c1856c0b49ee4405aa4a9c052297b69db4a"
     },
     {
       "path": "skills/change/agents/openai.yaml",
@@ -879,7 +879,7 @@
     },
     {
       "path": "skills/model/SKILL.md",
-      "sha256": "e57aeb88864bfbc3d4e097d98985736811404cb4663d006b9709558563e4d489"
+      "sha256": "7f47df8b73f6634d11a46b41d30763f393746c4357bf67cf09ee939b412f87cb"
     },
     {
       "path": "skills/model/agents/openai.yaml",
@@ -907,11 +907,11 @@
     },
     {
       "path": "skills/principles/references/common/information-model.md",
-      "sha256": "a77a4b5ff7ec15dac4a9683fd4dbfb83e6afaa816505aa433e6c75190b9035bd"
+      "sha256": "9076199965da77d697a0bc3616d6ea8668bc8b4e5e3ffba89e2fdf5e9b7276ba"
     },
     {
       "path": "skills/principles/references/common/migration-workflow.md",
-      "sha256": "c7421aa7b84650aea52a49ae15f1281f4c514a0df5a91220fdabd3437890ccbb"
+      "sha256": "2ccdc26cf5c77188ed82664543a84fb40fb31794d042735605c14946f30c7409"
     },
     {
       "path": "skills/principles/references/common/record-storage.md",
@@ -919,19 +919,19 @@
     },
     {
       "path": "skills/principles/references/common/verification.md",
-      "sha256": "44336b34ff56c2399a2b3578169776fe1c0455b92755d271e603c4715fec52b0"
+      "sha256": "99d077b11f210e987630ebe20575f5c1208e58c5ede9fc22eb02aa678692ecba"
     },
     {
       "path": "skills/principles/references/dca/SOURCES.json",
-      "sha256": "561d2a428065e7114fd304aba5a2d7bd346a2c4fae1641cabb3b072472e66fab"
+      "sha256": "84ffe9cedcd8ec8d2984b150e20417d869cd86e7c5c443ac3d83eaaa7e81ce48"
     },
     {
       "path": "skills/principles/references/index.md",
-      "sha256": "a510bf55eb9d52af12ea15067bcff2bfdef364a9ff1d939220c50425aef4f12c"
+      "sha256": "14e78e480fbfe9bfc2898754959c730a87c93d3eb985743b81af18501c47ea33"
     },
     {
       "path": "skills/refactor/SKILL.md",
-      "sha256": "050e28ac66a906417f317e6053fce0f6c7c4b32ec2dc58d99dc13b0218eea626"
+      "sha256": "2d7f8e1d6913ab9b58166772a6a7300980babc7343e21c89598de3bfac26f1e2"
     },
     {
       "path": "skills/refactor/agents/openai.yaml",
@@ -939,7 +939,7 @@
     },
     {
       "path": "skills/scan/SKILL.md",
-      "sha256": "263b057068101ec1ef91a7679cd07756fa80d2d4a9c77bd5bfb24832ca24d94e"
+      "sha256": "e205a16683a1d17b5109d84a91a3af669f9f4d907ed8ae4f6bed1b678b01574b"
     },
     {
       "path": "skills/scan/agents/openai.yaml",

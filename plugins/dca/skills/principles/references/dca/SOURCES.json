@@ -5,47 +5,47 @@
     {
       "copy": "architecture.md",
       "source": "docs/architecture.md",
-      "sha256": "31e882f6a8a737b985fe81a656278b8fb1b633f3ea040f79c8aab70949ff5b20"
+      "sha256": "363194cbbf81b0204b913d9178560416216b03353685e725dfd7b6a8b67975a4"
     },
     {
       "copy": "verification.md",
       "source": "docs/verification.md",
-      "sha256": "fe882e624cca3f32c90b3763b59a156c6ff9a86e840d6de7e641613e90d3bf08"
+      "sha256": "cc31fe2aa21476bd8c81c024b3162bc038d0b53f0647d9b5ed9d89717ed8f9e3"
     },
     {
       "copy": "detekt-rules.md",
       "source": "docs/detekt-rules.md",
-      "sha256": "60f6e0efd499d7a2c6ea82213d08ddb406e5155de72a2138816ac80a1a440241"
+      "sha256": "a2916e07c0adf8fd75548c3bc7532e51b99aa24ace9ae926c34fd3f64162a828"
     },
     {
       "copy": "experiments/contract-comparisons.md",
       "source": "docs/experiments/contract-comparisons.md",
-      "sha256": "ed0566be02f8f2e3368a74a63984532a348f9f70483c690346a4f66495c57261"
+      "sha256": "8796b8a260ee996843cc0235c6fed93d93455f7faed939611aab924323caba17"
     },
     {
       "copy": "experiments/i-check-in-qualification.md",
       "source": "docs/experiments/i-check-in-qualification.md",
-      "sha256": "aa3336277491b63526bc7f4e1c2e4d9c2e7d479bcdd8fb0239d3cc20f1126cf5"
+      "sha256": "eedaf26913a317a75c7d5213050c5b3cfd0cf4933fd46c1b1af18c9575cb35fe"
     },
     {
       "copy": "mobile-app/contract-evidence.md",
       "source": "docs/mobile-app/contract-evidence.md",
-      "sha256": "94396f06b03dc495b35cf0a6dc70d057c55797c540fe0e2d78f45f0b28df77b3"
+      "sha256": "36ce71d8763b7edaeafa0fecbeecd5a0cb9776250384291b7628d33164bb73b4"
     },
     {
       "copy": "mobile-app/operation-execution.md",
       "source": "docs/mobile-app/operation-execution.md",
-      "sha256": "65745f314cbda7f24b9adc0855484c378082e6f67ca5cafaa6e1f45a443a54b0"
+      "sha256": "b3ee4b029a1bd75bf4c3d07a7c974dfeba69eebbde767417f014ecfbf8577b1d"
     },
     {
       "copy": "operation-policy.md",
       "source": "docs/operation-policy.md",
-      "sha256": "6794614b7bc1be1c1a452a0dae7d0c058fee204c4eb7809f9cf39d1098bb9e1a"
+      "sha256": "56b4e810c0581251581379d3967f0b6f43a4aa6a05fe9d172d9b94dd00be7f23"
     },
     {
       "copy": "spec-change-guidance.md",
       "source": "docs/spec-change-guidance.md",
-      "sha256": "f5da662a8c8c6db3624c5c10ff67187210474f189d969c0088298d9d04d4e701"
+      "sha256": "8908b809171e048fac97be4c54e4ce21e97abf659fa9d6ba6e19242add1db3cf"
     }
   ]
 }

@@ -8,13 +8,13 @@
 
 | 所有者 | その Core が決めること | その Core が発行するもの |
 | --- | --- | --- |
-| `:eligibility-core` | 資格の保有、種別、有効期限 | 対象の参加者と資格種別に結び付いた `EligibilityCertificate` |
-| `:reservation-core` | 下書き、参加者全員の資格充足、送信、照会、取消、来場に使える予約か | `ConfirmedDraft`、予約の操作券、成立時の参加者を表す `ReservationAdmission`、照会時点の有効性を表す `CurrentAdmission` |
-| `:checkin-core` | 受付時間、受付の成立、同じ予約・参加者の重複、元の要求の照会と再試行 | 元の受付に結び付いた `CheckInStatusTicket` と `CheckInRetryTicket` |
+| `:eligibility-core` | 資格の保有、種別、有効期限 | 対象の参加者と資格種別に結び付いた `EligibilityProof` |
+| `:reservation-core` | 下書き、参加者全員の資格充足、送信、照会、取消、来場に使える予約か | `ConfirmedDraftProof`、予約の Capability、成立時の参加者を表す `ReservationAdmissionProof`、照会時点の有効性を表す `CurrentAdmissionProof` |
+| `:checkin-core` | 受付時間、受付の成立、同じ予約・参加者の重複、元の要求の照会と再試行 | 元の受付に結び付いた `LookUpCheckInCapability` と `RetryCheckInCapability` |
 
 外部サービスの Port は、操作を必要とする Core が所有します。`:adapter-simulator` は Port を実装し、`:shared` が各 Core に渡します。`:ui` は Core の結果から画面状態を作ります。`:kernel` には、共有する識別子、時計、契約に付ける注釈を置きます。
 
-確認済みの値は発行元 Core のコンパイル境界内で生成します。発行権限の静的検査に加え、値を使う時点で対象や時刻を確認します。予約の作成・再試行では、参加資格 Core がサービスから全員分の資格の観測を取り直し、一つの判定時刻で期限を照合します。予約 Core は参加者集合と資格種別を照合します。
+Capability と Proof は発行元 Core のコンパイル境界内で生成します。発行権限の静的検査に加え、値を使う時点で対象や時刻を確認します。予約の作成・再試行では、参加資格 Core がサービスから全員分の資格の観測を取り直し、一つの判定時刻で期限を照合します。予約 Core は参加者集合と資格種別を照合します。
 
 予約の成立記録は成立時の資格条件を保持します。来場受付 Core は、予約 Core が確認した予約の有効性を受け取り、受付時間を判定してから受付を作成します。[来場受付の条件](check-in.md)
 

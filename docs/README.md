@@ -19,8 +19,8 @@
 | 受理、完了、競合、外部操作の条件 | [Core の操作保証と実行規則](mobile-app/operation-execution.md) |
 | 操作ごとに宣言すること、競合の表、並行処理 | [操作の宣言と並行処理](operation-policy.md) |
 | 宣言を実行する基盤と適合シナリオ | [基盤](operation-policy.md#基盤) · [foundation/kmp](../foundation/kmp) · [foundation/swift](../foundation/swift) |
-| 確認済みの値を使える条件と時点 | [判断済みの値が使える時点](mobile-app/contract-evidence.md) |
-| 同じ表示で操作券や実行先が変わる場合 | [画面操作の更新](mobile-app/ui-operation-updates.md) |
+| Capability と Proof を使える条件と時点 | [判断済みの値が使える時点](mobile-app/contract-evidence.md) |
+| 同じ表示で Capability や実行先が変わる場合 | [画面操作の更新](mobile-app/ui-operation-updates.md) |
 | 業務と画面の流れ | [参加資格](mobile-app/qualification.md) · [予約の作成・照会・取消](mobile-app/screens.md#予約の作成照会取消) · [来場受付](mobile-app/check-in.md) · [画面と操作](mobile-app/screens.md) |
 | ビルド対象と技術の選定 | [検証アプリの技術選定](mobile-app/technology.md) |
 

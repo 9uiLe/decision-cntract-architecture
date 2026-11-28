@@ -34,7 +34,7 @@
   <text x="543" y="182" class="small" text-anchor="start">ExhaustiveDecisionWhen</text>
   <rect x="40" y="221" width="230" height="68" rx="12" fill="#eff6ff" stroke="#cbd5e1"/>
   <text x="53" y="248" class="body" text-anchor="start">C2　生成を公開</text>
-  <text x="53" y="273" class="small" text-anchor="start">資格証明書の生成</text>
+  <text x="53" y="273" class="small" text-anchor="start">資格の Proof の生成</text>
   <path d="M270 255H282" fill="none" stroke="#47647b" stroke-width="2" marker-end="url(#arrow)"/>
   <rect x="285" y="221" width="230" height="68" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
   <text x="298" y="248" class="body" text-anchor="start">外から直接生成できる</text>
@@ -48,7 +48,7 @@
   <text x="53" y="364" class="small" text-anchor="start">資格確認を省略できる</text>
   <path d="M270 346H282" fill="none" stroke="#47647b" stroke-width="2" marker-end="url(#arrow)"/>
   <rect x="285" y="312" width="230" height="68" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
-  <text x="298" y="339" class="body" text-anchor="start">証明書なしで呼べる</text>
+  <text x="298" y="339" class="body" text-anchor="start">Proof なしで呼べる</text>
   <text x="298" y="364" class="small" text-anchor="start">Kotlin コンパイルが通る</text>
   <path d="M515 346H527" fill="none" stroke="#47647b" stroke-width="2" marker-end="url(#arrow)"/>
   <rect x="530" y="312" width="230" height="68" rx="12" fill="#ecfdf5" stroke="#cbd5e1"/>
