@@ -128,7 +128,7 @@ struct Fixture {
         await firstValue(of: core.snapshots(), where: predicate)
     }
 
-    func confirmed(_ workshop: Workshop = pottery, who: [ParticipantId] = [alice]) -> ConfirmedDraft {
+    func confirmed(_ workshop: Workshop = pottery, who: [ParticipantId] = [alice]) -> ConfirmedDraftProof {
         _ = core.selectWorkshop(workshop.id)
         for participant in who { _ = core.toggleParticipant(participant) }
         guard case .confirmed(let draft) = core.confirmWithoutQualification() else { fatalError("確認済みになるはず") }

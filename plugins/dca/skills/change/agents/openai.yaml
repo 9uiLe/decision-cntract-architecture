@@ -1,0 +1,7 @@
+interface:
+  display_name: "DCA change"
+  short_description: "仕様の変更を、壊れる場所から作った質問に変える"
+  default_prompt: "$dca:change この仕様の変更で見直す箇所を一覧にして、決めるべきことを質問にして"
+
+policy:
+  allow_implicit_invocation: false

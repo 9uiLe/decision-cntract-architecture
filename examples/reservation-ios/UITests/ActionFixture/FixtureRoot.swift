@@ -35,17 +35,17 @@ struct FixtureRoot: View {
                 )
             case .heldInState:
                 HeldActionView(status: shown.status, endpoint: shown.endpoint)
-            case .heldByTicket:
+            case .heldByCapability:
                 HeldActionView(status: shown.status, endpoint: shown.endpoint)
-                    .id(shown.status.request?.ticketIdentity)
+                    .id(shown.status.request?.capabilityIdentity)
             }
         }
     }
 }
 
-// 検証の観測欄。画面の境界の外側にだけ置き、券の識別子は画面に出さない。
+// 検証の観測欄。画面の境界の外側にだけ置き、Capability の識別子は画面に出さない。
 // reservations は Simulator が持つ成立件数、core-reservations は Core が成立を観測した件数。応答喪失の後は前者だけが先に増える。
-// 受理は、Core が現在の券と === で照合して受け付けた結果、外部サービスへ届いた要求（回数と要求 ID）で観測する。
+// 受理は、Core が現在の Capability と === で照合して受け付けた結果、外部サービスへ届いた要求（回数と要求 ID）で観測する。
 struct ObservationPanel: View {
     @ObservedObject var model: FixtureModel
     @ObservedObject var endpointA: ReservationViewModel
@@ -67,22 +67,22 @@ struct ObservationPanel: View {
         .font(.caption2)
     }
 
-    // 外側の status が持つ券と実行先。offered は流れへ渡した値、published は画面に届いた値（描画と同じ shown から作る）。
+    // 外側の status が持つ Capability と実行先。offered は流れへ渡した値、published は画面に届いた値（描画と同じ shown から作る）。
     // カードの文言には出さない。
     private func label(of shown: Shown?) -> String {
         guard let shown else { return "none" }
-        let ticket = shown.status.request?.ticketIdentity
-        let ticketLabel: String
-        if model.firstTicket == model.secondTicket {
-            ticketLabel = "same"
-        } else if ticket == model.firstTicket {
-            ticketLabel = "first"
-        } else if ticket == model.secondTicket {
-            ticketLabel = "second"
+        let capability = shown.status.request?.capabilityIdentity
+        let capabilityLabel: String
+        if model.firstCapability == model.secondCapability {
+            capabilityLabel = "same"
+        } else if capability == model.firstCapability {
+            capabilityLabel = "first"
+        } else if capability == model.secondCapability {
+            capabilityLabel = "second"
         } else {
-            ticketLabel = "other"
+            capabilityLabel = "other"
         }
-        return "\(ticketLabel)@\(shown.endpoint === endpointA ? "A" : "B")"
+        return "\(capabilityLabel)@\(shown.endpoint === endpointA ? "A" : "B")"
     }
 
     private var target: String {

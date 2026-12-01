@@ -11,7 +11,7 @@ public struct EligibilityKey: Hashable, Sendable {
 }
 
 public enum EligibilityOutcome: Sendable {
-    case eligible(EligibilityCertificate)
+    case eligible(EligibilityProof)
     case notHeld
     case expired
     case unknown
@@ -33,7 +33,7 @@ public enum EligibilityRequestAcceptance: Equatable, Sendable {
 public enum ReverificationFailure: Sendable { case notHeld, expired, unconfirmed, targetMismatch }
 
 public enum Reverification: Sendable {
-    case verified([EligibilityCertificate])
+    case verified([EligibilityProof])
     case failed(ReverificationFailure)
 }
 

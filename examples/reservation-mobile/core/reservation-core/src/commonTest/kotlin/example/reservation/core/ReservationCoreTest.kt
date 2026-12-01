@@ -85,7 +85,7 @@ private class Fixture(private val scope: TestScope, var now: Long = START - HOUR
     )
     val snapshot get() = core.snapshot.value
 
-    fun confirmed(workshop: Workshop = pottery, who: List<ParticipantId> = listOf(alice)): ConfirmedDraft {
+    fun confirmed(workshop: Workshop = pottery, who: List<ParticipantId> = listOf(alice)): ConfirmedDraftProof {
         core.selectWorkshop(workshop.id)
         who.forEach { core.toggleParticipant(it) }
         return (core.confirmWithoutQualification() as ConfirmOutcome.Confirmed).draft
@@ -620,7 +620,7 @@ class ReservationCoreTest {
     }
 
     @Test
-    fun `取消が拒否・喪失されても予約の事実を保ち、新しい券で再度取り消せる`() = runTest {
+    fun `取消が拒否・喪失されても予約の事実を保ち、新しい Capability で再度取り消せる`() = runTest {
         val f = Fixture(this, now = CANCEL_DEADLINE - HOUR)
         val reserved = f.reserve()
         f.port.onCancel = { CancelObservation.Declined }

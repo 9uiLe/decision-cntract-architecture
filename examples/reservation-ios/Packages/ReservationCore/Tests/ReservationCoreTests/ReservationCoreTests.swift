@@ -61,10 +61,10 @@ struct ReservationCoreTests {
         f.port.onLookUp { _ in .found(ReservationId("r-1")) }
         _ = f.core.submit(f.confirmed())
         await f.settled { if case .unknown? = $0.request { return true } else { return false } }
-        guard case .unknown(let ticket)? = f.snapshot.request else { Issue.record("結果不明のはず"); return }
-        #expect(ticket.request == RequestId("req-1"))
+        guard case .unknown(let capability)? = f.snapshot.request else { Issue.record("結果不明のはず"); return }
+        #expect(capability.request == RequestId("req-1"))
         f.clock.set(EpochMillis(start + hour))
-        #expect(f.core.checkStatus(ticket).acceptance == .accepted)
+        #expect(f.core.checkStatus(capability).acceptance == .accepted)
         await f.settled { $0.request == nil && $0.reservations.count == 1 }
         #expect(f.port.lookUpCalls.calls == [RequestId("req-1")])
         #expect(f.port.createCalls.count == 1)
@@ -111,8 +111,8 @@ struct ReservationCoreTests {
         f.port.onLookUp { _ in .notCreated }
         _ = f.core.submit(f.confirmed())
         await f.settled { if case .unknown? = $0.request { return true } else { return false } }
-        guard case .unknown(let ticket)? = f.snapshot.request else { Issue.record("結果不明のはず"); return }
-        _ = f.core.checkStatus(ticket)
+        guard case .unknown(let capability)? = f.snapshot.request else { Issue.record("結果不明のはず"); return }
+        _ = f.core.checkStatus(capability)
         await f.settled { if case .notCreated? = $0.request { return true } else { return false } }
         guard case .notCreated(let retry, _)? = f.snapshot.request else { Issue.record("未成立のはず"); return }
         #expect(f.core.retry(retry).acceptance == .accepted)
@@ -175,7 +175,7 @@ struct ReservationCoreTests {
         #expect(f.port.cancelCalls.count == 1)
     }
 
-    @Test func 取消が拒否や喪失されても予約の事実を保ち新しい券で再度取り消せる() async {
+    @Test func 取消が拒否や喪失されても予約の事実を保ち新しいCapabilityで再度取り消せる() async {
         let f = Fixture(now: cancellable)
         let record = await f.reserve()
         f.port.onCancel { _ in .declined }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""操作券・実行先の実クリック試験（XCUITest）の入口。
+"""Capability・実行先の実クリック試験（XCUITest）の入口。
 
 positive: UITests の全試験が通ること。product は製品の画面（ReservationStatusView と ActionButton）をそのまま使い、
           それ以外の variant は避けたい保持の仕方の再現で、失敗が画面経由で観測されることを確かめる。
@@ -21,17 +21,17 @@ FAILURE = re.compile(r"error: -\[[^ ]+ (test_[^\]]+)\] : (.*)")
 
 # 製品の画面をそのまま使う試験と、その失敗で最初に落ちるはずの観測欄。
 PRODUCT_TESTS = {
-    "test_同じ表示で券だけが替わっても_更新後の照会は新しい券で届く": "observe-lookups",
+    "test_同じ表示でCapabilityだけが替わっても_更新後の照会は新しいCapabilityで届く": "observe-lookups",
     "test_同じ結果不明の表示でも_再試行で替わった後の照会は新しい要求へ届く": "observe-lookups",
-    "test_同じ券でも実行先が替わったら_更新後の照会は新しい実行先へ届く": "observe-notice-b",
+    "test_同じCapabilityでも実行先が替わったら_更新後の照会は新しい実行先へ届く": "observe-notice-b",
 }
 
 # 避けたい保持の仕方を再現した負例。失敗が画面経由で観測されることを確かめる試験で、製品が正しければ通る。
 NEGATIVE_TESTS = [
-    "test_表示だけをキーにした保持は_券が替わった後の照会を拒否される",
-    "test_表示の等価性で更新を落とす流れは_券が替わった後の照会を拒否される",
-    "test_表示だけをキーにした保持は_新しい要求ではなく古い要求の券で拒否される",
-    "test_券だけをキーにした保持は_実行先が替わった後も古い実行先へ届く",
+    "test_表示だけをキーにした保持は_Capabilityが替わった後の照会を拒否される",
+    "test_表示の等価性で更新を落とす流れは_Capabilityが替わった後の照会を拒否される",
+    "test_表示だけをキーにした保持は_新しい要求ではなく古い要求のCapabilityで拒否される",
+    "test_Capabilityだけをキーにした保持は_実行先が替わった後も古い実行先へ届く",
 ]
 
 BUTTON = "Packages/ReservationUI/Sources/ReservationUI/ActionButton.swift"
@@ -113,7 +113,7 @@ def main():
                 work, arguments.device, evidence / f"negative-{len(results)}.log", only=list(PRODUCT_TESTS)
             )
             failed = sorted(n for n, r in outcomes.items() if r == "failed")
-            # 意図した観測（券や実行先が届かないこと）で落ちたことを、失敗メッセージで確かめる。環境の失敗を偽陽性にしない。
+            # 意図した観測（Capability や実行先が届かないこと）で落ちたことを、失敗メッセージで確かめる。環境の失敗を偽陽性にしない。
             intended = all(
                 any(snippet in message for message in failures.get(test, []))
                 for test, snippet in mutation["fails"].items()

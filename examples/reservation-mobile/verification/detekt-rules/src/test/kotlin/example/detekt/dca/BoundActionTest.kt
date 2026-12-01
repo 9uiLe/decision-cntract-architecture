@@ -44,7 +44,7 @@ class BoundActionEqualityTest {
             package sample.ui
             import sample.kernel.Bound
             @Bound
-            data class Retry(val endpoint: Any, val ticket: Any) { fun run(): Int = 1 }
+            data class Retry(val endpoint: Any, val capability: Any) { fun run(): Int = 1 }
             """.trimIndent(),
         )
         assertTrue(findings.isEmpty())
@@ -57,7 +57,7 @@ class BoundActionEqualityTest {
             package sample.ui
             import sample.kernel.Bound
             @Bound
-            class Retry(val endpoint: Any, val ticket: Any)
+            class Retry(val endpoint: Any, val capability: Any)
             """.trimIndent(),
         )
         assertEquals(listOf(4), findings.map { it.location.source.line })
@@ -70,7 +70,7 @@ class BoundActionEqualityTest {
             package sample.ui
             import sample.kernel.Bound
             @Bound
-            data class Retry(val endpoint: Any, val ticket: Any) {
+            data class Retry(val endpoint: Any, val capability: Any) {
                 var cached: Any? = null
                 override fun equals(other: Any?): Boolean = other is Retry && other.endpoint === endpoint
                 override fun hashCode(): Int = endpoint.hashCode()
@@ -89,7 +89,7 @@ class BoundActionEqualityTest {
             @Bound
             data class Retry(
                 val endpoint: Any,
-                var ticket: Any,
+                var capability: Any,
             )
             """.trimIndent(),
         )
@@ -115,7 +115,7 @@ class BoundActionCacheTest {
         import sample.runtime.remember
         import sample.runtime.other
         @Bound
-        data class Retry(val endpoint: Any, val ticket: Any)
+        data class Retry(val endpoint: Any, val capability: Any)
     """.trimIndent()
 
     @Test
@@ -123,8 +123,8 @@ class BoundActionCacheTest {
         val findings = cache(
             """
             $declaration
-            fun keyed(action: Retry): Any = remember(action) { action.ticket }
-            fun plain(action: Retry): Any = action.ticket
+            fun keyed(action: Retry): Any = remember(action) { action.capability }
+            fun plain(action: Retry): Any = action.capability
             fun unrelated(text: String): Any = remember { text }
             """.trimIndent(),
         )

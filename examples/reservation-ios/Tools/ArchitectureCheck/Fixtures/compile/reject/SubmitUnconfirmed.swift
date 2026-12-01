@@ -1,4 +1,4 @@
-// EXPECT: cannot convert value of type 'Workshop' to expected argument type 'ConfirmedDraft'
+// EXPECT: cannot convert value of type 'Workshop' to expected argument type 'ConfirmedDraftProof'
 import ReservationCore
 
 func submit(_ core: ReservationCore, workshop: Workshop) {

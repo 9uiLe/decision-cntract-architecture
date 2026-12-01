@@ -193,6 +193,6 @@ class ProjectionTest {
             example.checkin.core.CheckInRejection.entries.map(::checkInRejectionMessage),
             example.eligibility.core.ReverificationFailure.entries.map(::eligibilityLostMessage),
         ).flatten()
-        assertEquals(emptyList(), labels.filter { Regex("Core|Port|Ticket|Admission|Certificate|Exception").containsMatchIn(it) })
+        assertEquals(emptyList(), labels.filter { Regex("Core|Port|Capability|Admission|Proof|Exception").containsMatchIn(it) })
     }
 }

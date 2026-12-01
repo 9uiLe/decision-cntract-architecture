@@ -8,7 +8,7 @@ class ReservationCore(
 ) {
     private sealed interface Phase {
         data object Editing : Phase
-        class Confirmed(val draft: ConfirmedDraft) : Phase
+        class Confirmed(val draft: ConfirmedDraftProof) : Phase
         class Settled(val outcome: Outcome) : Phase
     }
 
@@ -21,46 +21,46 @@ class ReservationCore(
         if (phase is Phase.Settled) return ConfirmOutcome.AttemptAlreadyStarted
         if (participants.isEmpty()) return ConfirmOutcome.EmptyParticipants
         if (participants.toSet().size != participants.size) return ConfirmOutcome.DuplicateParticipants
-        val draft = ConfirmedDraft(workshop, participants.toList())
+        val draft = ConfirmedDraftProof(workshop, participants.toList())
         phase = Phase.Confirmed(draft)
         return ConfirmOutcome.Confirmed(draft)
     }
 
-    fun submit(confirmed: ConfirmedDraft): Outcome {
+    fun submit(confirmed: ConfirmedDraftProof): Outcome {
         val p = phase
         if (p !is Phase.Confirmed || p.draft !== confirmed) return Outcome.Stale
         if (isClosed()) return settle(Outcome.RegistrationClosed)
         return settle(send(confirmed))
     }
 
-    fun checkStatus(ticket: StatusCheckTicket): Outcome {
+    fun checkStatus(capability: LookUpReservationCapability): Outcome {
         val known = current
-        if (known !is Outcome.Unknown || known.check !== ticket) return Outcome.Stale
-        return when (val observation = port.lookup(ticket.request)) {
+        if (known !is Outcome.Unknown || known.check !== capability) return Outcome.Stale
+        return when (val observation = port.lookup(capability.request)) {
             is LookupObservation.Found -> settle(Outcome.Reserved(observation.reservation))
-            LookupObservation.NotCreated -> settle(Outcome.NotCreated(RetryTicket(ticket.draft)))
+            LookupObservation.NotCreated -> settle(Outcome.NotCreated(RetryReservationCapability(capability.draft)))
             LookupObservation.NotFound -> known
             LookupObservation.Failed -> known
         }
     }
 
-    fun retry(ticket: RetryTicket): Outcome {
+    fun retry(capability: RetryReservationCapability): Outcome {
         val known = current
-        if (known !is Outcome.NotCreated || known.retry !== ticket) return Outcome.Stale
+        if (known !is Outcome.NotCreated || known.retry !== capability) return Outcome.Stale
         if (isClosed()) return Outcome.RetryClosed(known)
-        return settle(send(ticket.draft))
+        return settle(send(capability.draft))
     }
 
     private fun isClosed(): Boolean = clock.now() >= workshop.start
 
     // create の前に新しい RequestId を発行する。応答が失われても、照会が同じ ID を使える。
-    private fun send(draft: ConfirmedDraft): Outcome {
+    private fun send(draft: ConfirmedDraftProof): Outcome {
         val request = newRequestId()
         return when (val observation = port.create(request, workshop.id, draft.participants)) {
             is CreateObservation.Created -> Outcome.Reserved(observation.reservation)
             CreateObservation.Full -> Outcome.SoldOut
-            CreateObservation.NotCreated -> Outcome.NotCreated(RetryTicket(draft))
-            CreateObservation.NoResponse -> Outcome.Unknown(StatusCheckTicket(request, draft))
+            CreateObservation.NotCreated -> Outcome.NotCreated(RetryReservationCapability(draft))
+            CreateObservation.NoResponse -> Outcome.Unknown(LookUpReservationCapability(request, draft))
         }
     }
 

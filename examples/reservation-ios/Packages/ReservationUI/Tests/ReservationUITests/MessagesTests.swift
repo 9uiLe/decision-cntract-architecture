@@ -6,7 +6,7 @@ import Testing
 
 @testable import ReservationUI
 
-private let implementationTerms = ["nil", "null", "Optional", "Observation", "Ticket", "Core", "Port", "Rejection", "enum", "case"]
+private let implementationTerms = ["nil", "null", "Optional", "Observation", "Capability", "Core", "Port", "Rejection", "enum", "case"]
 
 private let rejections: [Rejection] = [
     .unknownWorkshop, .unknownParticipant, .stale, .busy, .registrationClosed, .cancellationClosed,

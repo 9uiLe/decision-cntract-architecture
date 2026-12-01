@@ -1,24 +1,24 @@
 --- a/ui/src/commonMain/kotlin/example/reservation/ui/ReservationViewModel.kt
 +++ b/ui/src/commonMain/kotlin/example/reservation/ui/ReservationViewModel.kt
 @@ -8,4 +8,6 @@
- import example.checkin.core.CheckInStatusTicket
+ import example.checkin.core.LookUpCheckInCapability
  import example.eligibility.core.EligibilityAuthority
 +import example.eligibility.core.EligibilityOutcome
 +import example.eligibility.core.EligibilityStatus
  import example.kernel.ParticipantId
  import example.kernel.SessionId
 @@ -72,5 +74,25 @@
-     fun cancel(ticket: CancelTicket): Acceptance = relay(core.cancel(ticket))
+     fun cancel(capability: CancelReservationCapability): Acceptance = relay(core.cancel(capability))
  
--    fun checkInParticipant(admission: ReservationAdmission): CheckInAcceptance = relayCheckIn(checkIn.checkIn(admission))
-+    fun checkInParticipant(admission: ReservationAdmission) {
+-    fun checkInParticipant(admission: ReservationAdmissionProof): CheckInAcceptance = relayCheckIn(checkIn.checkIn(admission))
++    fun checkInParticipant(admission: ReservationAdmissionProof) {
 +        when (admission) {
-+            is ReservationAdmission.Open -> relayCheckIn(checkIn.checkIn(admission))
-+            is ReservationAdmission.Qualified -> {
++            is ReservationAdmissionProof.Open -> relayCheckIn(checkIn.checkIn(admission))
++            is ReservationAdmissionProof.Qualified -> {
 +                val status = eligibility.status(admission.participant, admission.kind)
 +                val outcome = (status as? EligibilityStatus.Settled)?.outcome
 +                when (outcome) {
-+                    is EligibilityOutcome.Eligible -> relayCheckIn(checkIn.checkIn(admission, outcome.certificate))
++                    is EligibilityOutcome.Eligible -> relayCheckIn(checkIn.checkIn(admission, outcome.proof))
 +                    null -> refreshCheckInQualification(admission, "資格を確認しています。確認後にもう一度受付をお試しください。")
 +                    EligibilityOutcome.Unknown -> refreshCheckInQualification(admission, "資格を確認できませんでした。もう一度照会します。")
 +                    EligibilityOutcome.NotHeld -> refreshCheckInQualification(admission, "来場受付に必要な資格がありません。もう一度照会します。")
@@ -28,12 +28,12 @@
 +        }
 +    }
 +
-+    private fun refreshCheckInQualification(admission: ReservationAdmission.Qualified, message: String) {
++    private fun refreshCheckInQualification(admission: ReservationAdmissionProof.Qualified, message: String) {
 +        eligibility.request(admission.participant, admission.kind)
 +        notify(message)
 +    }
  
-     fun lookUpCheckIn(ticket: CheckInStatusTicket): CheckInAcceptance = relayCheckIn(checkIn.checkStatus(ticket))
+     fun lookUpCheckIn(capability: LookUpCheckInCapability): CheckInAcceptance = relayCheckIn(checkIn.checkStatus(capability))
 --- a/ui/src/commonMain/kotlin/example/reservation/ui/Messages.kt
 +++ b/ui/src/commonMain/kotlin/example/reservation/ui/Messages.kt
 @@ -97,3 +97,6 @@

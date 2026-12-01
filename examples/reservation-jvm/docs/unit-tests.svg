@@ -36,6 +36,6 @@
   <path d="M366 319H429" fill="none" stroke="#47647b" stroke-width="2" marker-end="url(#arrow)"/>
   <text x="400" y="306" class="small" text-anchor="middle">照会で</text>
   <text x="400" y="351" class="small" text-anchor="middle">未成立</text>
-  <text x="40" y="449" class="small" text-anchor="start">古い確認済みの値や再試行券を渡した場合も、作成要求の回数を照合します。</text>
-  <text x="40" y="478" class="small" text-anchor="start">画面状態への変換では、結果に対応する操作券が引き継がれます。</text>
+  <text x="40" y="449" class="small" text-anchor="start">古い下書きの Proof や再試行の Capability を渡した場合も、作成要求の回数を照合します。</text>
+  <text x="40" y="478" class="small" text-anchor="start">画面状態への変換では、結果に対応する Capability が引き継がれます。</text>
 </svg>

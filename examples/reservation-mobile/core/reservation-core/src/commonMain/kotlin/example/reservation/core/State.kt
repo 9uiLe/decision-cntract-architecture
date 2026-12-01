@@ -21,7 +21,7 @@ data class Booking(val workshop: Workshop, val participants: List<ParticipantId>
 @DecisionResult
 sealed interface Confirmation {
     data object Unconfirmed : Confirmation
-    class Confirmed(val draft: ConfirmedDraft) : Confirmation
+    class Confirmed(val draft: ConfirmedDraftProof) : Confirmation
 }
 
 data class Draft(
@@ -43,7 +43,7 @@ sealed class ActiveRequest {
     class Creating internal constructor(
         override val operation: OperationId,
         internal val request: RequestId,
-        internal val draft: ConfirmedDraft,
+        internal val draft: ConfirmedDraftProof,
         internal val trigger: Any,
         // 再試行で始めた作成の元の未成立。作成を許されなかったときは、これを失わせない。
         internal val resting: NotCreated? = null,
@@ -53,48 +53,48 @@ sealed class ActiveRequest {
 
     class CheckingStatus internal constructor(
         override val operation: OperationId,
-        internal val ticket: StatusCheckTicket,
+        internal val capability: LookUpReservationCapability,
     ) : ActiveRequest() {
-        override val booking: Booking get() = ticket.draft.booking
+        override val booking: Booking get() = capability.draft.booking
     }
 
     // 取消は外部要求を一つだけ出す。未解決の結果（結果不明・未成立など）は取消の間も保持し、決着後に戻す。
     class Cancelling internal constructor(
         override val operation: OperationId,
         internal val record: ReservationRecord.Reserved,
-        internal val trigger: CancelTicket,
+        internal val trigger: CancelReservationCapability,
         val resting: ActiveRequest?,
     ) : ActiveRequest() {
         val reservation: ReservationId get() = record.reservation
         override val booking: Booking get() = record.booking
     }
 
-    class Unknown internal constructor(val check: StatusCheckTicket) : ActiveRequest() {
+    class Unknown internal constructor(val check: LookUpReservationCapability) : ActiveRequest() {
         override val operation: OperationId? get() = null
         override val booking: Booking get() = check.draft.booking
     }
 
     class NotCreated internal constructor(
-        val retry: RetryTicket,
+        val retry: RetryReservationCapability,
         val lastDenial: CreateDenial? = null,
     ) : ActiveRequest() {
         override val operation: OperationId? get() = null
         override val booking: Booking get() = retry.draft.booking
     }
 
-    class SoldOut internal constructor(internal val draft: ConfirmedDraft) : ActiveRequest() {
+    class SoldOut internal constructor(internal val draft: ConfirmedDraftProof) : ActiveRequest() {
         override val operation: OperationId? get() = null
         override val booking: Booking get() = draft.booking
     }
 
-    class RegistrationClosed internal constructor(internal val draft: ConfirmedDraft) : ActiveRequest() {
+    class RegistrationClosed internal constructor(internal val draft: ConfirmedDraftProof) : ActiveRequest() {
         override val operation: OperationId? get() = null
         override val booking: Booking get() = draft.booking
     }
 
     // 作成直前の資格の再確認で条件を満たさなかった結果。作成要求は送っていない。
     class EligibilityLost internal constructor(
-        internal val draft: ConfirmedDraft,
+        internal val draft: ConfirmedDraftProof,
         val reason: ReverificationFailure,
     ) : ActiveRequest() {
         override val operation: OperationId? get() = null
@@ -120,11 +120,11 @@ sealed interface ReservationRecord {
     class Reserved internal constructor(
         override val reservation: ReservationId,
         override val booking: Booking,
-        val cancel: CancelTicket,
+        val cancel: CancelReservationCapability,
         val lastCancelFailure: CancelFailure?,
-        admissions: List<ReservationAdmission>,
+        admissions: List<ReservationAdmissionProof>,
     ) : ReservationRecord {
-        val admissions: List<ReservationAdmission> = admissions.frozen()
+        val admissions: List<ReservationAdmissionProof> = admissions.frozen()
     }
 
     class Cancelled internal constructor(
@@ -160,7 +160,7 @@ sealed interface Acceptance {
 
 @DecisionResult
 sealed interface ConfirmOutcome {
-    class Confirmed(val draft: ConfirmedDraft) : ConfirmOutcome
+    class Confirmed(val draft: ConfirmedDraftProof) : ConfirmOutcome
     data object NoWorkshop : ConfirmOutcome
     data object EmptyParticipants : ConfirmOutcome
     data object QualificationRequired : ConfirmOutcome

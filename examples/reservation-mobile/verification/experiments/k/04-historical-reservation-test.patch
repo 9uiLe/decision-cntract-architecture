@@ -1,22 +1,21 @@
 --- a/core/reservation-core/src/commonMain/kotlin/example/reservation/core/ReservationCore.kt
 +++ b/core/reservation-core/src/commonMain/kotlin/example/reservation/core/ReservationCore.kt
-@@ -39,6 +39,7 @@
+@@ -41,13 +41,14 @@ class ReservationCore internal constructor(
      private val newRequestId: () -> RequestId,
      private val scope: CoroutineScope,
      private val operationTimeout: Duration,
 +    initialReservations: List<ReservationRecord> = emptyList(),
  ) : AdmissionSource {
-     private val lock = SynchronizedObject()
      private var lastOperation = 0L
-@@ -46,7 +47,7 @@
+     private val coordinator = Coordinator<CoreSnapshot, Operation, Rejection>(
          CoreSnapshot(
              draft = Draft(workshop = null, participants = emptyList(), confirmation = Confirmation.Unconfirmed),
              request = null,
 -            reservations = emptyList(),
 +            reservations = initialReservations,
-         )
-     )
-
+         ),
+         scope,
+         ::policyOf,
 --- a/core/reservation-core/build.gradle.kts
 +++ b/core/reservation-core/build.gradle.kts
 @@ -19,6 +19,9 @@
@@ -64,14 +63,14 @@
      )
      val snapshot get() = core.snapshot.value
 @@ -86,7 +86,13 @@
-     fun confirmed(workshop: Workshop = pottery, who: List<ParticipantId> = listOf(alice)): ConfirmedDraft {
+     fun confirmed(workshop: Workshop = pottery, who: List<ParticipantId> = listOf(alice)): ConfirmedDraftProof {
          core.selectWorkshop(workshop.id)
          who.forEach { core.toggleParticipant(it) }
 -        return (core.confirmWithoutQualification() as ConfirmOutcome.Confirmed).draft
 +        return confirmSelected()
 +    }
 +
-+    fun confirmSelected(): ConfirmedDraft {
++    fun confirmSelected(): ConfirmedDraftProof {
 +        core.requestEligibility()
 +        scope.runCurrent()
 +        return assertIs<ConfirmOutcome.Confirmed>(core.confirmQualified()).draft
@@ -145,7 +144,7 @@
 -        val f = QFixture(this)
 -        f.select(open, listOf(alice))
 -        val confirmed = (f.core.confirmWithoutQualification() as ConfirmOutcome.Confirmed).draft
--        assertIs<ConfirmedDraft.Open>(confirmed)
+-        assertIs<ConfirmedDraftProof.Open>(confirmed)
 -        f.core.submit(confirmed)
 -        runCurrent()
 -        assertEquals(1, f.port.creates)
@@ -215,9 +214,9 @@
 +        val previousRecord = ReservationRecord.Reserved(
 +            previousId,
 +            previousBooking,
-+            CancelTicket(previousId),
++            CancelReservationCapability(previousId),
 +            lastCancelFailure = null,
-+            admissions = listOf(ReservationAdmission.Open(previousId, participant, session, start)),
++            admissions = listOf(ReservationAdmissionProof.Open(previousId, participant, session, start)),
 +        )
 +        val reservation = ReservationCore(
 +            Catalog(listOf(workshop), listOf(Participant(participant, "佐藤"))),
@@ -254,7 +253,7 @@
 +        now = EpochMillis(start.value - 20 * 60_000)
 +        val before = simulator.controls.observations.value.qualificationRequests
 +        val admission = assertIs<AdmissionLookup.Valid>(reservation.admission(previousId, participant)).admission.record
-+        checkIn.checkIn(assertIs<ReservationAdmission.Open>(admission))
++        checkIn.checkIn(assertIs<ReservationAdmissionProof.Open>(admission))
 +        runCurrent()
 +        assertEquals(ParticipantCheckIn.CheckedIn, checkIn.snapshot.value.entries[CheckInKey(previousId, participant)])
 +        assertEquals(before, simulator.controls.observations.value.qualificationRequests)
@@ -277,7 +276,7 @@
 +        createEligibilityCore(ScopeRaceEligibilityPort, clock, CoroutineScope(lifetime + Dispatchers.Unconfined), 30.seconds), clock,
          scope, newRequestId, 30.seconds,
      )
-     val draft: ConfirmedDraft
+     val draft: ConfirmedDraftProof
 @@ -134,12 +134,14 @@
      init {
          core.selectWorkshop(workshop.id)

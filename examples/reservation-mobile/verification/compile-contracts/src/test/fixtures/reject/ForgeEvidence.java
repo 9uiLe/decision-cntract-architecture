@@ -1,29 +1,29 @@
 package contracts.reject;
 
-import example.checkin.core.CheckInRetryTicket;
-import example.eligibility.core.EligibilityCertificate;
+import example.checkin.core.RetryCheckInCapability;
+import example.eligibility.core.EligibilityProof;
 import example.eligibility.core.QualificationKind;
 import example.kernel.ParticipantId;
-import example.reservation.core.ConfirmedDraft;
-import example.reservation.core.ReservationAdmission;
-import example.reservation.core.RetryTicket;
+import example.reservation.core.ConfirmedDraftProof;
+import example.reservation.core.ReservationAdmissionProof;
+import example.reservation.core.RetryReservationCapability;
 import example.reservation.core.Workshop;
 import java.util.List;
 
 final class ForgeEvidence {
-    ConfirmedDraft openDraft(Workshop workshop, List<ParticipantId> participants) {
-        return new ConfirmedDraft.Open(workshop, participants); // VIOLATION [compiler.err.report.access]
+    ConfirmedDraftProof openDraft(Workshop workshop, List<ParticipantId> participants) {
+        return new ConfirmedDraftProof.Open(workshop, participants); // VIOLATION [compiler.err.report.access]
     }
 
-    ConfirmedDraft qualifiedDraft(Workshop workshop, List<ParticipantId> participants, QualificationKind kind, List<EligibilityCertificate> certificates) {
-        return new ConfirmedDraft.Qualified(workshop, participants, kind, certificates); // VIOLATION [compiler.err.report.access]
+    ConfirmedDraftProof qualifiedDraft(Workshop workshop, List<ParticipantId> participants, QualificationKind kind, List<EligibilityProof> proofs) {
+        return new ConfirmedDraftProof.Qualified(workshop, participants, kind, proofs); // VIOLATION [compiler.err.report.access]
     }
 
-    RetryTicket reservationRetry(ConfirmedDraft draft) {
-        return new RetryTicket(draft); // VIOLATION [compiler.err.report.access]
+    RetryReservationCapability reservationRetry(ConfirmedDraftProof draft) {
+        return new RetryReservationCapability(draft); // VIOLATION [compiler.err.report.access]
     }
 
-    CheckInRetryTicket checkInRetry(ReservationAdmission admission) {
-        return new CheckInRetryTicket(admission); // VIOLATION [compiler.err.report.access]
+    RetryCheckInCapability checkInRetry(ReservationAdmissionProof admission) {
+        return new RetryCheckInCapability(admission); // VIOLATION [compiler.err.report.access]
     }
 }

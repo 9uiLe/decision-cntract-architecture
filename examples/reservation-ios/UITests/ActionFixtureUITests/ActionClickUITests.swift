@@ -1,7 +1,7 @@
 import XCTest
 
-// 表示（文言）が同じまま、券か実行先だけが替わる更新の直後にボタンをクリックし、操作が届いた先を観測する。
-// 識別の根拠は各テストに書く。画面には券の識別子を出さず、境界の外側の観測欄（observe-*）だけを読む。
+// 表示（文言）が同じまま、Capability か実行先だけが替わる更新の直後にボタンをクリックし、操作が届いた先を観測する。
+// 識別の根拠は各テストに書く。画面には Capability の識別子を出さず、境界の外側の観測欄（observe-*）だけを読む。
 // product は製品の ReservationStatusView と ActionButton をそのまま使う。それ以外は、避けたい保持の仕方を同じ文言で再現した負例。
 final class ActionClickUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
@@ -66,7 +66,7 @@ final class ActionClickUITests: XCTestCase {
         XCTAssertEqual(card(app, identifier).frame.minY, top, accuracy: 1, "スクロール位置を維持")
     }
 
-    // 更新の公開を、観測欄（外側の status が持つ券と実行先）の表示で待ってから、同じ画面の状態を確かめる。
+    // 更新の公開を、観測欄（外側の status が持つ Capability と実行先）の表示で待ってから、同じ画面の状態を確かめる。
     @MainActor
     private func publish(_ app: XCUIApplication, button: String, expecting published: String) {
         app.buttons[button].tap()
@@ -89,12 +89,12 @@ final class ActionClickUITests: XCTestCase {
         assertSameScreen(app, card: identifier, top: top, heading: heading, button: button)
     }
 
-    // MARK: 券だけが替わる（同じ要求）
+    // MARK: Capability だけが替わる（同じ要求）
 
-    // 識別: 照会の要求が1回増えたことで、Core が新しい券を === で受理したと分かる。古い券なら拒否されて要求は増えない。
+    // 識別: 照会の要求が1回増えたことで、Core が新しい Capability を === で受理したと分かる。古い Capability なら拒否されて要求は増えない。
     @MainActor
-    func test_同じ表示で券だけが替わっても_更新後の照会は新しい券で届く() {
-        let app = launch("ticket", "product")
+    func test_同じ表示でCapabilityだけが替わっても_更新後の照会は新しいCapabilityで届く() {
+        let app = launch("capability", "product")
         waitFor(app, "observe-lookups", "lookups=1")
         waitFor(app, "observe-published", "published=first@A")
         update(app, card: "request-unknown", heading: "結果不明", button: "状況を照会する")
@@ -105,8 +105,8 @@ final class ActionClickUITests: XCTestCase {
     }
 
     @MainActor
-    func test_表示だけをキーにした保持は_券が替わった後の照会を拒否される() {
-        let app = launch("ticket", "heldInState")
+    func test_表示だけをキーにした保持は_Capabilityが替わった後の照会を拒否される() {
+        let app = launch("capability", "heldInState")
         waitFor(app, "observe-lookups", "lookups=1")
         update(app, card: "request-unknown", heading: "結果不明", button: "状況を照会する")
         app.buttons["lookup-button"].tap()
@@ -116,8 +116,8 @@ final class ActionClickUITests: XCTestCase {
     }
 
     @MainActor
-    func test_表示の等価性で更新を落とす流れは_券が替わった後の照会を拒否される() {
-        let app = launch("ticket", "removeDuplicates")
+    func test_表示の等価性で更新を落とす流れは_Capabilityが替わった後の照会を拒否される() {
+        let app = launch("capability", "removeDuplicates")
         waitFor(app, "observe-lookups", "lookups=1")
         let top = keepState(app, card: "request-unknown")
         offerDropped(app, button: "show-t2", offered: "offered=second@A", stillPublished: "published=first@A")
@@ -129,8 +129,8 @@ final class ActionClickUITests: XCTestCase {
 
     // MARK: 実行先の要求が替わる（再試行で別の RequestId）
 
-    // 識別: Simulator が受けた最後の照会の RequestId が、更新後の券の RequestId（second）と一致する。
-    // 古い要求の券なら、受理されずに照会は増えない。
+    // 識別: Simulator が受けた最後の照会の RequestId が、更新後の Capability の RequestId（second）と一致する。
+    // 古い要求の Capability なら、受理されずに照会は増えない。
     @MainActor
     func test_同じ結果不明の表示でも_再試行で替わった後の照会は新しい要求へ届く() {
         let app = launch("request", "product")
@@ -144,7 +144,7 @@ final class ActionClickUITests: XCTestCase {
     }
 
     @MainActor
-    func test_表示だけをキーにした保持は_新しい要求ではなく古い要求の券で拒否される() {
+    func test_表示だけをキーにした保持は_新しい要求ではなく古い要求のCapabilityで拒否される() {
         let app = launch("request", "heldInState")
         waitFor(app, "observe-lookups", "lookups=1")
         update(app, card: "request-unknown", heading: "結果不明", button: "状況を照会する")
@@ -154,12 +154,12 @@ final class ActionClickUITests: XCTestCase {
         waitFor(app, "observe-lookup-target", "lookup-target=first")
     }
 
-    // MARK: 券は同じで実行先（ViewModel）が替わる
+    // MARK: Capability は同じで実行先（ViewModel）が替わる
 
-    // 識別: 同じ券を二度使うと、Core は実行中の照会と同じ券として Busy で拒否し、通知は実行した ViewModel にだけ出る。
+    // 識別: 同じ Capability を二度使うと、Core は実行中の照会と同じ Capability として Busy で拒否し、通知は実行した ViewModel にだけ出る。
     // 実行先 B へ替えた後の拒否の通知が notice-b に出て、notice-a には出ない。
     @MainActor
-    func test_同じ券でも実行先が替わったら_更新後の照会は新しい実行先へ届く() {
+    func test_同じCapabilityでも実行先が替わったら_更新後の照会は新しい実行先へ届く() {
         let app = launch("endpoint", "product")
         app.buttons["lookup-button"].tap()
         waitFor(app, "observe-lookups", "lookups=1")
@@ -173,8 +173,8 @@ final class ActionClickUITests: XCTestCase {
     }
 
     @MainActor
-    func test_券だけをキーにした保持は_実行先が替わった後も古い実行先へ届く() {
-        let app = launch("endpoint", "heldByTicket")
+    func test_Capabilityだけをキーにした保持は_実行先が替わった後も古い実行先へ届く() {
+        let app = launch("endpoint", "heldByCapability")
         app.buttons["lookup-button"].tap()
         waitFor(app, "observe-lookups", "lookups=1")
         let top = keepState(app, card: "request-unknown")

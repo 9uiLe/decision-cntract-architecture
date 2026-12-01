@@ -77,26 +77,26 @@ public final class ReservationViewModel: ObservableObject {
         return outcome
     }
 
-    public func submit(_ draft: ConfirmedDraft) -> Acceptance { relay(core.submit(draft).acceptance) }
+    public func submit(_ draft: ConfirmedDraftProof) -> Acceptance { relay(core.submit(draft).acceptance) }
 
-    public func checkStatus(_ ticket: StatusCheckTicket) -> Acceptance { relay(core.checkStatus(ticket).acceptance) }
+    public func checkStatus(_ capability: LookUpReservationCapability) -> Acceptance { relay(core.checkStatus(capability).acceptance) }
 
-    public func retry(_ ticket: RetryTicket) -> Acceptance { relay(core.retry(ticket).acceptance) }
+    public func retry(_ capability: RetryReservationCapability) -> Acceptance { relay(core.retry(capability).acceptance) }
 
-    public func cancel(_ ticket: CancelTicket) -> Acceptance { relay(core.cancel(ticket)) }
+    public func cancel(_ capability: CancelReservationCapability) -> Acceptance { relay(core.cancel(capability)) }
 
     @discardableResult
-    public func checkInParticipant(_ admission: ReservationAdmission) -> CheckInAcceptance {
+    public func checkInParticipant(_ admission: ReservationAdmissionProof) -> CheckInAcceptance {
         relayCheckIn(checkIn.checkIn(admission))
     }
 
     @discardableResult
-    public func checkParticipantStatus(_ ticket: CheckInStatusTicket) -> CheckInAcceptance {
-        relayCheckIn(checkIn.checkStatus(ticket))
+    public func checkParticipantStatus(_ capability: LookUpCheckInCapability) -> CheckInAcceptance {
+        relayCheckIn(checkIn.checkStatus(capability))
     }
 
     @discardableResult
-    public func retryCheckIn(_ ticket: CheckInRetryTicket) -> CheckInAcceptance { relayCheckIn(checkIn.retry(ticket)) }
+    public func retryCheckIn(_ capability: RetryCheckInCapability) -> CheckInAcceptance { relayCheckIn(checkIn.retry(capability)) }
 
     public func consumeNotice(_ notice: Notice) {
         if self.notice == notice { self.notice = nil }

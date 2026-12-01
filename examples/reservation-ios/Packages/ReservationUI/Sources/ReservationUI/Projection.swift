@@ -6,12 +6,12 @@ public import ReservationCore
 public struct TimeGates: Sendable {
     public let registration: @Sendable (Workshop) -> TimeGate
     public let cancellation: @Sendable (Workshop) -> TimeGate
-    public let checkIn: @Sendable (ReservationAdmission) -> CheckInWindow
+    public let checkIn: @Sendable (ReservationAdmissionProof) -> CheckInWindow
 
     public init(
         registration: @escaping @Sendable (Workshop) -> TimeGate,
         cancellation: @escaping @Sendable (Workshop) -> TimeGate,
-        checkIn: @escaping @Sendable (ReservationAdmission) -> CheckInWindow
+        checkIn: @escaping @Sendable (ReservationAdmissionProof) -> CheckInWindow
     ) {
         self.registration = registration
         self.cancellation = cancellation
@@ -102,7 +102,7 @@ func projectRequest(_ request: ActiveRequest, names: [ParticipantId: String], ga
     switch request {
     case .creating: return .sending(summary)
     case .checkingStatus: return .checkingStatus(summary)
-    case .unknown(let ticket): return .unknown(summary, check: ticket)
+    case .unknown(let capability): return .unknown(summary, check: capability)
     case .notCreated(let retry, let denial):
         return .notCreated(summary, retry: retry, denial: denial, gate: gates.registration(retry.draft.workshop))
     case .soldOut: return .soldOut(summary)
@@ -152,7 +152,7 @@ func projectCheckIn(_ entry: ParticipantCheckIn?) -> CheckInView {
     case nil: return .notCheckedIn
     case .processing(let stage)?: return .processing(stage)
     case .checkedIn?: return .checkedIn
-    case .unknown(let ticket)?: return .unknown(ticket)
+    case .unknown(let capability)?: return .unknown(capability)
     case .notCreated(let retry)?: return .notCreated(retry)
     case .notAdmitted(let denial)?: return .notAdmitted(denial)
     }

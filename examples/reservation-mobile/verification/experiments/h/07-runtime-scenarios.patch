@@ -44,7 +44,7 @@
 +    )
 +
 +    @Test
-+    fun `期限前の一時停止は確認と出来上がった証拠の再確認で予約を止める`() = runTest {
++    fun `期限前の一時停止は確認と出来上がった Proof の再確認で予約を止める`() = runTest {
 +        val clock = Clock { EpochMillis(start.value - 3_600_000) }
 +        val sim = createSimulator(mapOf(session to 2), listOf(QualificationHolding(person, kind, start)))
 +        val eligibility = createEligibilityCore(sim.eligibility, clock, this, 2.seconds)

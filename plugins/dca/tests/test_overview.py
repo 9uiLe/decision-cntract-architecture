@@ -35,7 +35,7 @@ class OverviewCheck(unittest.TestCase):
     def test_view_matches_registered_skills_and_inputs(self):
         view = stored_view()
         registered = dca_overview.registered_skills(PLUGIN_ROOT)
-        self.assertEqual(len(registered), 8)
+        self.assertEqual(len(registered), 10)
         self.assertEqual(view["registration"]["skills"], registered)
         self.assertEqual(sorted(node["label"] for node in view["nodes"] if node["kind"] == "skill"), registered)
         self.assertEqual([item["path"] for item in view["inputs"]], dca_overview.input_paths(PLUGIN_ROOT))

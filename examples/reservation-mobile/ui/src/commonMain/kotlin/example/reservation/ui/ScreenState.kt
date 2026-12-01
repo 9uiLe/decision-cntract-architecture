@@ -1,7 +1,7 @@
 package example.reservation.ui
 
-import example.checkin.core.CheckInRetryTicket
-import example.checkin.core.CheckInStatusTicket
+import example.checkin.core.RetryCheckInCapability
+import example.checkin.core.LookUpCheckInCapability
 import example.checkin.core.Denial
 import example.checkin.core.ProcessingStage
 import example.eligibility.core.ReverificationFailure
@@ -10,12 +10,12 @@ import example.kernel.EpochMillis
 import example.kernel.ParticipantId
 import example.kernel.SessionId
 import example.reservation.core.CancelFailure
-import example.reservation.core.CancelTicket
-import example.reservation.core.ConfirmedDraft
+import example.reservation.core.CancelReservationCapability
+import example.reservation.core.ConfirmedDraftProof
 import example.reservation.core.CreateDenial
-import example.reservation.core.ReservationAdmission
-import example.reservation.core.RetryTicket
-import example.reservation.core.StatusCheckTicket
+import example.reservation.core.ReservationAdmissionProof
+import example.reservation.core.RetryReservationCapability
+import example.reservation.core.LookUpReservationCapability
 
 @DecisionResult
 sealed interface RequirementView {
@@ -35,7 +35,7 @@ data class ParticipantRow(val id: ParticipantId, val name: String, val selected:
 @DecisionResult
 sealed interface DetailsStage {
     data object Editing : DetailsStage
-    class Confirmed(val draft: ConfirmedDraft) : DetailsStage
+    class Confirmed(val draft: ConfirmedDraftProof) : DetailsStage
 }
 
 data class DetailsState(
@@ -52,8 +52,8 @@ sealed interface RequestCard {
 
     data class Sending(override val summary: BookingSummary) : RequestCard
     data class CheckingStatus(override val summary: BookingSummary) : RequestCard
-    class Unknown(override val summary: BookingSummary, val check: StatusCheckTicket) : RequestCard
-    class NotCreated(override val summary: BookingSummary, val retry: RetryTicket, val denial: CreateDenial?) : RequestCard
+    class Unknown(override val summary: BookingSummary, val check: LookUpReservationCapability) : RequestCard
+    class NotCreated(override val summary: BookingSummary, val retry: RetryReservationCapability, val denial: CreateDenial?) : RequestCard
     data class SoldOut(override val summary: BookingSummary) : RequestCard
     data class RegistrationClosed(override val summary: BookingSummary) : RequestCard
     data class EligibilityLost(override val summary: BookingSummary, val reason: ReverificationFailure) : RequestCard
@@ -64,12 +64,12 @@ sealed interface CheckInView {
     data object NotCheckedIn : CheckInView
     data class Processing(val stage: ProcessingStage) : CheckInView
     data object CheckedIn : CheckInView
-    class Unknown(val check: CheckInStatusTicket) : CheckInView
-    class NotCreated(val retry: CheckInRetryTicket) : CheckInView
+    class Unknown(val check: LookUpCheckInCapability) : CheckInView
+    class NotCreated(val retry: RetryCheckInCapability) : CheckInView
     class NotAdmitted(val denial: Denial) : CheckInView
 }
 
-class ParticipantCheckInRow(val name: String, val admission: ReservationAdmission, val view: CheckInView)
+class ParticipantCheckInRow(val name: String, val admission: ReservationAdmissionProof, val view: CheckInView)
 
 @DecisionResult
 sealed interface ReservationCard {
@@ -79,7 +79,7 @@ sealed interface ReservationCard {
     class Reserved(
         override val summary: BookingSummary,
         override val reservationId: String,
-        val cancel: CancelTicket,
+        val cancel: CancelReservationCapability,
         val lastCancelFailure: CancelFailure?,
         val participants: List<ParticipantCheckInRow>,
     ) : ReservationCard

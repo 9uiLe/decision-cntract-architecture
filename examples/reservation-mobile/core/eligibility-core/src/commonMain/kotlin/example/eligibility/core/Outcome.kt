@@ -8,7 +8,7 @@ data class EligibilityKey(val participant: ParticipantId, val kind: Qualificatio
 
 @DecisionResult
 sealed interface EligibilityOutcome {
-    class Eligible(val certificate: EligibilityCertificate) : EligibilityOutcome
+    class Eligible(val proof: EligibilityProof) : EligibilityOutcome
     data object NotHeld : EligibilityOutcome
     data object Expired : EligibilityOutcome
     data object Unknown : EligibilityOutcome
@@ -34,8 +34,8 @@ enum class ReverificationFailure { NotHeld, Expired, Unconfirmed, TargetMismatch
 // 送信の可否に必要な結果だけを持つ。失敗の理由が増えても、受け取る側の分岐は増えない。
 @DecisionResult
 sealed interface Reverification {
-    class Verified(certificates: List<EligibilityCertificate>) : Reverification {
-        val certificates: List<EligibilityCertificate> = certificates.frozen()
+    class Verified(proofs: List<EligibilityProof>) : Reverification {
+        val proofs: List<EligibilityProof> = proofs.frozen()
     }
     class Failed(val reason: ReverificationFailure) : Reverification
 }

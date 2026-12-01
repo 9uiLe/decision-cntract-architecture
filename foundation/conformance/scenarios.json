@@ -1,0 +1,618 @@
+[
+  {
+    "name": "新しい操作を拒否：実行中なら Busy、先の操作はそのまま完了する",
+    "policies": {
+      "A>A": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "expect": "busy"
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "expect_log": [
+          "a1"
+        ]
+      },
+      {
+        "expect_port_calls": 1
+      }
+    ]
+  },
+  {
+    "name": "合流：同じ入力なら実行中の結果を共有し、Port は一回だけ呼ぶ",
+    "policies": {
+      "A>A": "Join"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "key": "k",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "key": "k",
+        "expect": "joined"
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a2",
+        "expect": "done:a1"
+      },
+      {
+        "expect_port_calls": 1
+      }
+    ]
+  },
+  {
+    "name": "合流：入力が違えば Busy",
+    "policies": {
+      "A>A": "Join"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "key": "k",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "key": "other",
+        "expect": "busy"
+      }
+    ]
+  },
+  {
+    "name": "新しい操作を優先：実行中の操作を中断し、その遅い応答を反映しない",
+    "policies": {
+      "A>A": "PreferNew"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "expect": "accepted"
+      },
+      {
+        "await": "a1",
+        "expect": "interrupted"
+      },
+      {
+        "await": "a2",
+        "expect": "done"
+      },
+      {
+        "expect_log": [
+          "a2"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "新しい操作を優先：保持中の Capability を失効させ、その Capability は Stale になる",
+    "policies": {
+      "H>A": "PreferNew",
+      "H>H": "RejectNew",
+      "A>A": "RejectNew",
+      "A>H": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release",
+      "H": "Release"
+    },
+    "steps": [
+      {
+        "keep": "h1",
+        "kind": "H",
+        "expect": "accepted"
+      },
+      {
+        "start": "a1",
+        "kind": "A",
+        "expect": "accepted"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "consumes": "h1",
+        "expect": "stale"
+      }
+    ]
+  },
+  {
+    "name": "両立：互いに影響せず、完了した順に反映する",
+    "policies": {
+      "A>B": "Both",
+      "B>A": "Both",
+      "A>A": "RejectNew",
+      "B>B": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release",
+      "B": "Release"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "b1",
+        "kind": "B",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "release": "b1"
+      },
+      {
+        "await": "b1",
+        "expect": "done"
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "expect_log": [
+          "b1",
+          "a1"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "順に実行：先の操作の完了後に前提を照合し直して実行する",
+    "policies": {
+      "A>A": "Enqueue"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "expect": "queued"
+      },
+      {
+        "expect_port_calls": 1
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a2",
+        "expect": "done"
+      },
+      {
+        "expect_log": [
+          "a1",
+          "a2"
+        ]
+      },
+      {
+        "expect_port_calls": 2
+      }
+    ]
+  },
+  {
+    "name": "実行スコープの終了後は ScopeEnded",
+    "policies": {
+      "A>A": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "steps": [
+      {
+        "end_scope": true
+      },
+      {
+        "start": "a1",
+        "kind": "A",
+        "expect": "scope_ended"
+      }
+    ]
+  },
+  {
+    "name": "新しい操作を優先：最後まで実行する操作を破棄したら、その遅い応答を反映しない",
+    "policies": {
+      "A>A": "PreferNew"
+    },
+    "interruption": {
+      "A": "RunToCompletion"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "expect_port_calls": 1
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "expect": "accepted"
+      },
+      {
+        "await": "a2",
+        "expect": "done"
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "interrupted"
+      },
+      {
+        "expect_port_calls": 2
+      },
+      {
+        "expect_log": [
+          "a2"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "完了を受け取った直後の操作は、終わった操作と競合しない",
+    "policies": {
+      "A>A": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "repeat": 200,
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "expect": "accepted"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "expect": "accepted"
+      },
+      {
+        "await": "a2",
+        "expect": "done"
+      }
+    ]
+  },
+  {
+    "name": "中断の扱い（保持を解放する）：送信前の状態に戻す",
+    "policies": {
+      "A>A": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "sent_before_hold": true,
+        "expect": "accepted"
+      },
+      {
+        "expect_port_calls": 1
+      },
+      {
+        "end_scope": true
+      },
+      {
+        "await": "a1",
+        "expect": "interrupted"
+      },
+      {
+        "expect_log": [
+          "a1:released"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "中断の扱い（外部で処理された可能性を残す）：送信後なら結果不明を残す",
+    "policies": {
+      "A>A": "RejectNew"
+    },
+    "interruption": {
+      "A": "KeepUnknown"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "sent_before_hold": true,
+        "expect": "accepted"
+      },
+      {
+        "expect_port_calls": 1
+      },
+      {
+        "end_scope": true
+      },
+      {
+        "await": "a1",
+        "expect": "interrupted"
+      },
+      {
+        "expect_log": [
+          "a1:unknown"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "中断の扱い（最後まで実行する）：スコープが終わっても応答を反映する",
+    "policies": {
+      "A>A": "RejectNew"
+    },
+    "interruption": {
+      "A": "RunToCompletion"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "expect_port_calls": 1
+      },
+      {
+        "end_scope": true
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "expect_log": [
+          "a1"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "並列：拒否なら、同時に始めても受理されるのは一つだけ",
+    "policies": {
+      "A>A": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "parallel": {
+      "operation": "start",
+      "kind": "A",
+      "callers": 8,
+      "rounds": 200,
+      "hold": true,
+      "expect": {
+        "accepted": 1,
+        "busy": 7
+      }
+    }
+  },
+  {
+    "name": "並列：拒否なら、同時に Capability を保持しても受理されるのは一つだけ",
+    "policies": {
+      "H>H": "RejectNew"
+    },
+    "interruption": {
+      "H": "Release"
+    },
+    "parallel": {
+      "operation": "keep",
+      "kind": "H",
+      "callers": 8,
+      "rounds": 200,
+      "expect": {
+        "accepted": 1,
+        "busy": 7
+      }
+    }
+  },
+  {
+    "name": "並列：合流なら、同時に始めても Port は一回だけ呼ぶ",
+    "policies": {
+      "A>A": "Join"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "parallel": {
+      "operation": "start",
+      "kind": "A",
+      "key": "k",
+      "callers": 8,
+      "rounds": 200,
+      "hold": true,
+      "expect": {
+        "accepted": 1,
+        "joined": 7,
+        "port_calls": 1
+      }
+    }
+  },
+  {
+    "name": "状態だけの更新も同期区間で行い、同時に更新しても失われない",
+    "policies": {},
+    "interruption": {},
+    "parallel": {
+      "operation": "update",
+      "kind": "U",
+      "callers": 8,
+      "rounds": 200,
+      "expect": {
+        "updated": 8,
+        "log_size": 8
+      }
+    }
+  },
+  {
+    "name": "最後の反映を見て始めた操作は、まだ後始末中の操作と競合しない",
+    "policies": {
+      "A>A": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "finish": true,
+        "hold_after": true,
+        "expect": "accepted"
+      },
+      {
+        "expect_log": [
+          "a1"
+        ]
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "expect": "accepted"
+      },
+      {
+        "release_after": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "await": "a2",
+        "expect": "done"
+      },
+      {
+        "expect_log": [
+          "a1",
+          "a2"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Capability を消費して新しい Capability を保持する：消費した Capability はもう使えず、失効した Capability は消費できない",
+    "policies": {
+      "H>H": "RejectNew",
+      "H>G": "Both",
+      "G>G": "RejectNew",
+      "G>H": "RejectNew",
+      "H>A": "PreferNew",
+      "G>A": "Both",
+      "A>A": "RejectNew",
+      "A>H": "RejectNew",
+      "A>G": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release",
+      "H": "Release",
+      "G": "Release"
+    },
+    "steps": [
+      {
+        "keep": "h1",
+        "kind": "H",
+        "expect": "accepted"
+      },
+      {
+        "keep": "g1",
+        "kind": "G",
+        "consumes": "h1",
+        "expect": "accepted"
+      },
+      {
+        "keep": "g2",
+        "kind": "G",
+        "consumes": "h1",
+        "expect": "stale"
+      },
+      {
+        "keep": "h2",
+        "kind": "H",
+        "expect": "busy"
+      },
+      {
+        "start": "a1",
+        "kind": "A",
+        "expect": "accepted"
+      }
+    ]
+  }
+]

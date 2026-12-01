@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ("guide", "overview", "map", "scan", "interview", "refactor", "lint", "principles")
+SKILLS = ("guide", "overview", "map", "scan", "interview", "refactor", "change", "model", "lint", "principles")
 IMPLICIT_ALLOWED = ("guide",)
 REFERENCES = PLUGIN_ROOT / "skills" / "principles" / "references"
 COMMON = REFERENCES / "common"
@@ -21,12 +21,16 @@ BUNDLED_SOURCES = (
     ("experiments/i-check-in-qualification.md", "docs/experiments/i-check-in-qualification.md"),
     ("mobile-app/contract-evidence.md", "docs/mobile-app/contract-evidence.md"),
     ("mobile-app/operation-execution.md", "docs/mobile-app/operation-execution.md"),
+    ("operation-policy.md", "docs/operation-policy.md"),
+    ("spec-change-guidance.md", "docs/spec-change-guidance.md"),
 )
 REQUIRED_READS = {
     "map": ("information-model.md", "record-storage.md"),
     "scan": ("information-model.md", "record-storage.md", "verification.md"),
     "interview": ("information-model.md", "record-storage.md", "migration-workflow.md"),
     "refactor": ("information-model.md", "record-storage.md", "migration-workflow.md", "verification.md"),
+    "change": ("information-model.md", "record-storage.md", "verification.md"),
+    "model": ("information-model.md", "record-storage.md"),
     "lint": ("information-model.md", "verification.md"),
     "guide": ("record-storage.md",),
 }
@@ -36,7 +40,7 @@ DECLARABLE_KINDS = ("案内", "呼び出し", "引き継ぎ", "生成")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 FORBIDDEN_FRAGMENTS = ("/Users/", "/private/", "/home/", "C:\\")
 FORBIDDEN_PATHS = ("hooks", ".mcp.json", "mcp.json", ".app.json", ".codex-plugin")
-EVAL_IDS = tuple("E%02d" % number for number in range(1, 20))
+EVAL_IDS = tuple("E%02d" % number for number in range(1, 22))
 RESULT_STATUSES = ("成功", "失敗", "実行不能", "未実施")
 
 
@@ -128,7 +132,7 @@ def skill_problems(root):
     skills_dir = root / "skills"
     registered = tuple(sorted(item.name for item in skills_dir.iterdir() if (item / "SKILL.md").is_file()))
     if registered != tuple(sorted(SKILLS)):
-        problems.append("Skill の登録集合が 8 件と一致しない: %s" % ", ".join(registered))
+        problems.append("Skill の登録集合が %d 件と一致しない: %s" % (len(SKILLS), ", ".join(registered)))
     for name in SKILLS:
         skill_path = skills_dir / name / "SKILL.md"
         if not skill_path.is_file():

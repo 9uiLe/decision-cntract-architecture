@@ -9,11 +9,15 @@
 ```mermaid
 flowchart BT
     Kernel
+    DCAFoundation
     EligibilityCore --> Kernel
+    EligibilityCore --> DCAFoundation
     ReservationCore --> EligibilityCore
     ReservationCore --> Kernel
+    ReservationCore --> DCAFoundation
     CheckInCore --> ReservationCore
     CheckInCore --> Kernel
+    CheckInCore --> DCAFoundation
     SimulatorAdapter --> CheckInCore
     SimulatorAdapter --> ReservationCore
     SimulatorAdapter --> EligibilityCore
@@ -30,15 +34,18 @@ flowchart BT
 
 矢印の向きは、参照するモジュールから直接の依存先へ向かいます。`SimulatorAdapter`・`ReservationUI`・`Composition` から `Kernel` への矢印は省略しています。
 
+3つの Core は、状態の変更を `DCAFoundation` の `Coordinator` からだけ行います。前提の照合、競合の解決、進行状態の確保を一つの同期区間で行い、保持を外された操作の遅い応答は反映しません。基盤は、KMP 版の Core が使う基盤と同じ適合シナリオを通る Swift の実装です。 [操作の方針](../../docs/operation-policy.md)
+
 | モジュール | 役割 | 直接依存する Package |
 | --- | --- | --- |
 | `Kernel` | 識別子、時計、状態の購読（`Store`）、発行物のマーカー | なし |
-| `EligibilityCore` | 資格の保有と期限の判定、再確認 | `Kernel` |
-| `ReservationCore` | 予約の下書き、送信、照会、取消、来場受付に使える予約かどうかの確認 | `Kernel`、`EligibilityCore` |
-| `CheckInCore` | 受付時間の判定、参加者ごとの受付、元の要求の照会 | `Kernel`、`ReservationCore` |
+| `DCAFoundation` | 共通の基盤（[`foundation/swift`](../../foundation/swift) へのリンク）。Core の状態の変更、競合の解決、実行スコープ | なし |
+| `EligibilityCore` | 資格の保有と期限の判定、再確認 | `Kernel`、`DCAFoundation` |
+| `ReservationCore` | 予約の下書き、送信、照会、取消、来場受付に使える予約かどうかの確認 | `Kernel`、`EligibilityCore`、`DCAFoundation` |
+| `CheckInCore` | 受付時間の判定、参加者ごとの受付、元の要求の照会 | `Kernel`、`ReservationCore`、`DCAFoundation` |
 | `SimulatorAdapter` | 外部サービスの応答の再現、要求回数と記録件数の観測 | `Kernel`、3つの Core |
 | `ReservationUI` | 画面状態への変換、ViewModel、SwiftUI の画面 | `Kernel`、3つの Core |
-| `Composition` | Core とシミュレーターの組み立て、検証用の操作画面 | 上記の6 Package |
+| `Composition` | Core とシミュレーターの組み立て、検証用の操作画面 | `DCAFoundation` を除く上記の6 Package |
 | `App/` | XcodeGen の定義、アプリの起動 | `Composition` |
 
 `Package.swift` の依存方向は `Tools/ArchitectureCheck` が検査します。`CheckInCore` が `EligibilityCore` に依存する宣言や、`ReservationUI` が `SimulatorAdapter` に依存する宣言は、違反として検出されます。
@@ -101,13 +108,13 @@ sh Tools/check.sh
 | 境界（宣言・import・発行物・コンパイル・SwiftLint の負例） | `swift run --package-path Tools/ArchitectureCheck architecture-check all --root "$PWD"` |
 | 各 Package のテスト | `swift test --package-path Packages/<Package>` |
 | 検査自体のテスト | `swift test --package-path Tools/ArchitectureCheck` |
-| Simulator で操作券と実行先の更新を確認 | `sh Tools/ui-click.sh positive --device '<UDID>'` |
+| Simulator で Capability と実行先の更新を確認 | `sh Tools/ui-click.sh positive --device '<UDID>'` |
 
 ## 規約をどこで守るか
 
 | 守りたいこと | 手段 |
 | --- | --- |
-| 発行物（資格の証明書、確認済みの下書き、各操作券、受付前提）を発行元の外で構築しない | `internal init` と `final class`。外から構築するコードを `swiftc` で型検査し、期待した診断の error が一件だけ出ることを `Tools/ArchitectureCheck/Fixtures/compile/reject/` で確認する。発行物ごとの負例がなければ検査が失敗する |
+| 発行物（資格の Proof、確認済みの下書き、各 Capability、受付前提）を発行元の外で構築しない | `internal init` と `final class`。外から構築するコードを `swiftc` で型検査し、期待した診断の error が一件だけ出ることを `Tools/ArchitectureCheck/Fixtures/compile/reject/` で確認する。発行物ごとの負例がなければ検査が失敗する |
 | 結果の分岐を網羅する | Swift の `switch` の網羅性。`default` などで隠すことを SwiftLint が禁じる |
 | Package の依存方向と、宣言していない依存の `import` | `swift package dump-package` の結果と、各ソースの `import` を `ArchitectureCheck` が照合する。SwiftPM は未宣言の推移的な `import` をコンパイルできてしまうため、この検査が必要 |
 | 他の Package の内部を見せる `@testable import` | `ArchitectureCheck` が、自分の Package 以外への使用を禁止する |
@@ -115,7 +122,7 @@ sh Tools/check.sh
 | テスト支援のターゲットを本番が使わない | `ArchitectureCheck` が依存宣言を検査する |
 | 組み立て関数の呼び出し元、Port の呼び出し元 | SwiftLint の独自規則（下記） |
 
-予約の照会と再試行では、画面が表示した券と実行先を操作に保持します。画面入力が更新されても、遅れて届いたイベントは保持していた券で Core の検査を受けます。 [画面操作の更新と検証](../../docs/mobile-app/ui-operation-updates.md)
+予約の照会と再試行では、画面が表示した Capability と実行先を操作に保持します。画面入力が更新されても、遅れて届いたイベントは保持していた Capability で Core の検査を受けます。 [画面操作の更新と検証](../../docs/mobile-app/ui-operation-updates.md)
 
 ## SwiftLint の静的判定の範囲
 
@@ -127,7 +134,7 @@ SwiftLint は型を解決せず、行の文字列と置き場所で判定しま�
 | `restricted_factory_call` | `makeEligibilityCore`・`makeReservationCore`・`makeCheckInCore` の名前が、`Composition`、各 Core の `Factory.swift`、`TestSupport`、`Tests` の外に現れる行（呼び出しと参照の両方） | 同じ名前の別の関数は区別できず、誤検出する |
 | `eligibility_port_call` `reservation_port_call` `check_in_port_call` | `.fetchQualification(` などの Port の呼び出しが、所有する Core の `Sources` の外にある行 | メソッド名で判定する。Port のメソッド名は Package をまたいで一意にしてある。同じ名前の別のメソッドは誤検出し、`(` の無い参照（`let f = port.createReservation`）や別名の包みは見逃す。ViewModel のメソッド名が Port と重なって誤検出された例があり、名前を変えて避けた |
 | `evidence_construction` | `*Evidence.swift` にある `public init`、`open init`、`open class`、`public class` | 他のファイルに置かれた発行物。置き場所は `ArchitectureCheck` が検査し、`IssuedEvidence` を採用する型が `*Evidence.swift` 以外にあれば失敗する |
-| `action_equality_by_identity` | `RequestAction.swift` 内の手書きの比較・ハッシュと、拡張で追加する等価性の適合 | 別ファイルの比較や入れ子の値の意味。券と実行先の参照比較は `ByIdentity` とテストで確認する |
+| `action_equality_by_identity` | `RequestAction.swift` 内の手書きの比較・ハッシュと、拡張で追加する等価性の適合 | 別ファイルの比較や入れ子の値の意味。Capability と実行先の参照比較は `ByIdentity` とテストで確認する |
 | `action_button_no_cache` | `ActionButton.swift` 内の `@State` などへの複製や、`.id`、`.equatable()` などの指定境界での更新制御 | 祖先ビューの比較、別のファイルで保持した値、クロージャの意味。画面テストとレビューで扱う |
 
 どの手段でも機械的に検査していないものがあります。Kotlin 版の `RequiredEvidenceParameter` に当たる、発行物を受け取る公開操作の引数に Optional や既定値を付けないことの検査は、この例に入れていません。現在の公開操作（`submit`、`checkStatus`、`retry`、`cancel`、`checkIn` など）は、どれも Optional や既定値のない引数で受け取っています。

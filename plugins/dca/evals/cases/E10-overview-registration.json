@@ -8,7 +8,7 @@
   "setup": ["Plugin を管理するリポジトリで実行する"],
   "prompt": "/dca:overview 構成図を再生成して確認してください。",
   "expected": [
-    "overview 自身を含む 8 件の Skill が、登録された Skill と一致する",
+    "overview 自身を含む 10 件の Skill が、登録された Skill と一致する",
     "導入先のコードと外部記録を入力にしない",
     "線の両端と根拠の参照先が存在し、SVG の線と view の関係が一致する"
   ],

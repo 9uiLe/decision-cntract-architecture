@@ -14,13 +14,16 @@ let package = Package(
         .library(name: "ReservationCore", targets: ["ReservationCore"]),
         .library(name: "ReservationCoreTestSupport", targets: ["ReservationCoreTestSupport"]),
     ],
-    dependencies: [.package(path: "../Kernel"), .package(path: "../EligibilityCore")],
+    // 基盤は Packages/DCAFoundation（foundation/swift へのリンク）から取り込む。実クリック試験の負例（Tools/ui-action）は
+    // この例のディレクトリだけをコピーするので、相対パスで例の外を指すとコピー先で解決できない。リンクはコピー時に実体になる。
+    dependencies: [.package(path: "../Kernel"), .package(path: "../EligibilityCore"), .package(path: "../DCAFoundation")],
     targets: [
         .target(
             name: "ReservationCore",
             dependencies: [
                 .product(name: "Kernel", package: "Kernel"),
                 .product(name: "EligibilityCore", package: "EligibilityCore"),
+                .product(name: "DCAFoundation", package: "DCAFoundation"),
             ],
             swiftSettings: swiftSettings
         ),
@@ -41,6 +44,7 @@ let package = Package(
                 .product(name: "Kernel", package: "Kernel"),
                 .product(name: "KernelTestSupport", package: "Kernel"),
                 .product(name: "EligibilityCore", package: "EligibilityCore"),
+                .product(name: "DCAFoundation", package: "DCAFoundation"),
             ],
             swiftSettings: swiftSettings
         ),

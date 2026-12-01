@@ -19,7 +19,7 @@ import example.reservation.core.LookupObservation
 import example.reservation.core.NewBookingRequirement
 import example.reservation.core.Participant
 import example.reservation.core.RequestId
-import example.reservation.core.ReservationAdmission
+import example.reservation.core.ReservationAdmissionProof
 import example.reservation.core.ReservationId
 import example.reservation.core.ReservationPort
 import example.reservation.core.ReservationRecord
@@ -125,7 +125,7 @@ private class World(private val scope: TestScope, var now: Long = START - 72 * H
         return reservation.snapshot.value.reservations.last() as ReservationRecord.Reserved
     }
 
-    fun admission(record: ReservationRecord.Reserved, who: ParticipantId): ReservationAdmission =
+    fun admission(record: ReservationRecord.Reserved, who: ParticipantId): ReservationAdmissionProof =
         record.admissions.single { it.participant == who }
 
     fun status(record: ReservationRecord.Reserved, who: ParticipantId): ParticipantCheckIn? =
@@ -288,7 +288,7 @@ class CheckInCoreTest {
     }
 
     @Test
-    fun `未成立が確定した後の再試行は明示操作で、新しい試行の識別子を使い、古い券では再度行えない`() = runTest {
+    fun `未成立が確定した後の再試行は明示操作で、新しい試行の識別子を使い、古い Capability では再度行えない`() = runTest {
         val w = World(this, START - 10 * MINUTE)
         val record = w.reserve()
         w.checkIns.onCreate = { CheckInCreateObservation.NotCreated }

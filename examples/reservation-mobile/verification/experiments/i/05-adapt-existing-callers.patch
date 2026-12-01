@@ -13,10 +13,10 @@
          return reservation.snapshot.value.reservations.last() as ReservationRecord.Reserved
      }
  
--    fun admission(record: ReservationRecord.Reserved, who: ParticipantId): ReservationAdmission =
+-    fun admission(record: ReservationRecord.Reserved, who: ParticipantId): ReservationAdmissionProof =
 -        record.admissions.single { it.participant == who }
-+    fun admission(record: ReservationRecord.Reserved, who: ParticipantId): ReservationAdmission.Open =
-+        assertIs<ReservationAdmission.Open>(record.admissions.single { it.participant == who })
++    fun admission(record: ReservationRecord.Reserved, who: ParticipantId): ReservationAdmissionProof.Open =
++        assertIs<ReservationAdmissionProof.Open>(record.admissions.single { it.participant == who })
  
      fun checkInState(record: ReservationRecord.Reserved, who: ParticipantId): ParticipantCheckIn? =
          checkIn.snapshot.value.entries[CheckInKey(record.reservation, who)]
@@ -82,10 +82,10 @@
          return reservation.snapshot.value.reservations.last() as ReservationRecord.Reserved
      }
  
--    fun admission(record: ReservationRecord.Reserved, who: ParticipantId): ReservationAdmission =
+-    fun admission(record: ReservationRecord.Reserved, who: ParticipantId): ReservationAdmissionProof =
 -        record.admissions.single { it.participant == who }
-+    fun admission(record: ReservationRecord.Reserved, who: ParticipantId): ReservationAdmission.Open =
-+        assertIs<ReservationAdmission.Open>(record.admissions.single { it.participant == who })
++    fun admission(record: ReservationRecord.Reserved, who: ParticipantId): ReservationAdmissionProof.Open =
++        assertIs<ReservationAdmissionProof.Open>(record.admissions.single { it.participant == who })
  
      fun status(record: ReservationRecord.Reserved, who: ParticipantId): ParticipantCheckIn? =
          core.snapshot.value.entries[CheckInKey(record.reservation, who)]

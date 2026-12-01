@@ -76,7 +76,7 @@ private object NoCheckIns : CheckInPort {
     override suspend fun lookup(attempt: CheckInAttemptId): CheckInLookupObservation = CheckInLookupObservation.Found
 }
 
-// 一つの Core を複数の ViewModel（実行先）が共有できるようにした、操作券の試験用の組み立て。
+// 一つの Core を複数の ViewModel（実行先）が共有できるようにした、Capability の試験用の組み立て。
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class ActionSession(private val scope: TestScope) {
     var now: Long = ACTION_START - 2 * ACTION_HOUR

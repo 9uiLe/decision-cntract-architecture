@@ -18,13 +18,13 @@ BUILD_OUTPUTS = {"build", ".gradle", ".kotlin", ".git", "local.properties", ".DS
 UI = "ui/src/commonMain/kotlin/example/reservation/ui"
 SCREEN = f"{UI}/ReservationStatusScreen.kt"
 
-# ViewModel の状態の流れを表示の等価性で絞る変異は、CheckingStatus を観測した上流が券の変更を届けるため、
+# ViewModel の状態の流れを表示の等価性で絞る変異は、CheckingStatus を観測した上流が Capability の変更を届けるため、
 # 製品の変異としては検出できない。中間の表示を持たない流れでの失敗は、ActionClickTest の dedupeByDisplay で確かめる。
-TICKET_CHANGES = "同じ表示で券だけが替わっても"
+CAPABILITY_CHANGES = "同じ表示で Capability だけが替わっても"
 NEW_REQUEST = "同じ結果不明の表示でも"
-NEW_ENDPOINT = "同じ券でも実行先が替わったら"
+NEW_ENDPOINT = "同じ Capability でも実行先が替わったら"
 VIEW_MODEL_STATE = "ViewModel の状態の流れが"
-ACTION_VALUES = "操作は実行先と券を保持"
+ACTION_VALUES = "操作は実行先と Capability を保持"
 
 HOLD = "    val modifier = Modifier.fillMaxWidth().testTag(tag)\n"
 EXECUTE = "onClick = { action.execute() }"
@@ -35,29 +35,29 @@ MUTATIONS = {
             (SCREEN, HOLD, HOLD + "    val held = androidx.compose.runtime.remember { action }\n", 1),
             (SCREEN, EXECUTE, "onClick = { held.execute() }", 2),
         ],
-        "fails": [TICKET_CHANGES, NEW_REQUEST, NEW_ENDPOINT, VIEW_MODEL_STATE],
+        "fails": [CAPABILITY_CHANGES, NEW_REQUEST, NEW_ENDPOINT, VIEW_MODEL_STATE],
     },
-    "操作を実行先だけをキーに保持する（券を落とす）": {
+    "操作を実行先だけをキーに保持する（Capability を落とす）": {
         "edits": [
             (SCREEN, HOLD, HOLD + "    val held = androidx.compose.runtime.remember(action.endpoint) { action }\n", 1),
             (SCREEN, EXECUTE, "onClick = { held.execute() }", 2),
         ],
-        "fails": [TICKET_CHANGES, NEW_REQUEST, VIEW_MODEL_STATE],
+        "fails": [CAPABILITY_CHANGES, NEW_REQUEST, VIEW_MODEL_STATE],
     },
-    "操作の等価性が券を含まない": {
+    "操作の等価性が Capability を含まない": {
         "edits": [
             (
                 f"{UI}/RequestAction.kt",
-                "        override fun execute(): Acceptance = endpoint.checkStatus(ticket)\n",
-                "        override fun execute(): Acceptance = endpoint.checkStatus(ticket)\n\n"
+                "        override fun execute(): Acceptance = endpoint.checkStatus(capability)\n",
+                "        override fun execute(): Acceptance = endpoint.checkStatus(capability)\n\n"
                 "        override fun equals(other: Any?): Boolean = other is CheckStatus && other.endpoint === endpoint\n\n"
                 "        override fun hashCode(): Int = endpoint.hashCode()\n",
                 1,
             ),
         ],
-        "fails": [ACTION_VALUES, TICKET_CHANGES, NEW_REQUEST, VIEW_MODEL_STATE],
+        "fails": [ACTION_VALUES, CAPABILITY_CHANGES, NEW_REQUEST, VIEW_MODEL_STATE],
     },
-    "カードを券ごとの key で作り直す": {
+    "カードを Capability ごとの key で作り直す": {
         "edits": [
             (
                 SCREEN,
@@ -66,7 +66,7 @@ MUTATIONS = {
                 1,
             ),
         ],
-        "fails": [TICKET_CHANGES],
+        "fails": [CAPABILITY_CHANGES],
     },
 }
 

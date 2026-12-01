@@ -28,14 +28,14 @@ class PackageCheck(unittest.TestCase):
                 self.assertFalse(implicit, name)
                 self.assertTrue(manual, name)
 
-    def test_eight_skills_share_one_name_and_version_across_manifests(self):
+    def test_ten_skills_share_one_name_and_version_across_manifests(self):
         portable = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
         claude = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         marketplace = json.loads((PLUGIN_ROOT.parents[1] / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
         entry = marketplace["plugins"][0]
         self.assertEqual({portable["name"], claude["name"], entry["name"]}, {"dca"})
         self.assertEqual({portable["version"], claude["version"], entry["version"]}, {portable["version"]})
-        self.assertEqual(len(dca_package.SKILLS), 8)
+        self.assertEqual(len(dca_package.SKILLS), 10)
 
     def test_portable_manifest_declares_its_schema(self):
         portable = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))

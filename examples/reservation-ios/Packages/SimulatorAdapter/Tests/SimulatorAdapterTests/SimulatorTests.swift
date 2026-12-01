@@ -81,7 +81,7 @@ struct SimulatorTests {
         _ = await firstValue(of: w.controls.observationUpdates()) { $0.heldCalls == 1 }
         if deadlineFirst {
             w.timeout.expire()
-            guard case .unknown(let ticket)? = await receipt.result() else {
+            guard case .unknown(let capability)? = await receipt.result() else {
                 Issue.record("期限後は結果不明のはず")
                 return
             }
@@ -91,8 +91,8 @@ struct SimulatorTests {
                 Issue.record("作成の決着は変わらないはず")
                 return
             }
-            #expect(retained === ticket)
-            guard case .accepted(let lookup) = w.reservation.checkStatus(ticket),
+            #expect(retained === capability)
+            guard case .accepted(let lookup) = w.reservation.checkStatus(capability),
                   case .reserved? = await lookup.result() else {
                 Issue.record("サービスでは成立しているはず")
                 return

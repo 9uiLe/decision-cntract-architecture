@@ -14,16 +14,16 @@ public enum ReservationOperation<Result: Sendable>: Sendable {
 
 public enum ReservationCreation: Sendable {
     case reserved(ReservedRecord)
-    case unknown(StatusCheckTicket)
-    case notCreated(RetryTicket)
+    case unknown(LookUpReservationCapability)
+    case notCreated(RetryReservationCapability)
     case soldOut
     case denied(CreateDenial)
 }
 
 public enum ReservationLookup: Sendable {
     case reserved(ReservedRecord)
-    case unknown(StatusCheckTicket)
-    case notCreated(RetryTicket)
+    case unknown(LookUpReservationCapability)
+    case notCreated(RetryReservationCapability)
 }
 
 public final class OperationReceipt<Result: Sendable>: Sendable {

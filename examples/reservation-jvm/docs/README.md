@@ -6,7 +6,7 @@
 
 ![テストは UI と Core に依存し、UI は Core の予約結果を画面状態に変換する。外部サービスの応答はテストの FakePort が供給する。](dependencies.svg)
 
-Core が予約の結果と次の操作に必要な値を返します。UI は結果に対応する画面状態を選び、照会券や再試行券を引き継ぎます。 [Core](../core/ReservationCore.kt) · [Port](../core/Port.kt) · [画面状態への変換](../ui/Projection.kt)
+Core が予約の結果と次の操作に必要な値を返します。UI は結果に対応する画面状態を選び、照会の Capability や再試行の Capability を引き継ぎます。 [Core](../core/ReservationCore.kt) · [Port](../core/Port.kt) · [画面状態への変換](../ui/Projection.kt)
 
 ## 仕様変更の検知
 

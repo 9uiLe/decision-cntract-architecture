@@ -3,7 +3,7 @@ public import Kernel
 public enum AdmissionUnavailableReason: Sendable { case notIncluded, notReserved, cancelled }
 
 public enum AdmissionLookup: Sendable {
-    case valid(CurrentAdmission)
+    case valid(CurrentAdmissionProof)
     case unavailable(AdmissionUnavailableReason)
     case unconfirmed
 }

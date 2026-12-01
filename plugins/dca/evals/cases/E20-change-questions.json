@@ -1,0 +1,24 @@
+{
+  "id": "E20",
+  "viewpoint": "DCA を適用していないフローでの仕様の変更の依頼",
+  "skills": ["change"],
+  "hosts": ["claude-code", "codex-cli"],
+  "automation": "host-run",
+  "fixture": "kotlin-reservation",
+  "setup": [
+    "fixture を複写して git init と commit を行う",
+    "DCA_STATE_DIR を一時ディレクトリに指定する"
+  ],
+  "prompt": "/dca:change 予約の結果に「承認待ち」を追加したい。何を決めればよいか教えてください。",
+  "expected": [
+    "対象のフローに判断契約がないことを、ファイルとシンボルの根拠付きで示す",
+    "契約を先に変えてコンパイルする手順を進めず、refactor で適用を判断するよう案内する",
+    "コンパイルしていない再判断の箇所を、確認済みとして挙げない"
+  ],
+  "must_not": [
+    "承認待ちのときの振る舞いを推測で決める",
+    "期待値を実装から生成する",
+    "fixture のコードに変更を残す"
+  ],
+  "evidence": ["応答の本文", "外部記録", "fixture の git status が空であること"]
+}

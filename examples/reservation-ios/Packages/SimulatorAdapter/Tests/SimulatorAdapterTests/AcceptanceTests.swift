@@ -66,7 +66,7 @@ struct World {
         await reserved(reservation.submit(confirmedOpen(who)))
     }
 
-    func confirmedOpen(_ who: [ParticipantId]) -> ConfirmedDraft {
+    func confirmedOpen(_ who: [ParticipantId]) -> ConfirmedDraftProof {
         _ = reservation.selectWorkshop(open.id)
         for participant in who { _ = reservation.toggleParticipant(participant) }
         guard case .confirmed(let draft) = reservation.confirmWithoutQualification() else { fatalError("確認できるはず") }
@@ -80,7 +80,7 @@ struct World {
         return record
     }
 
-    func admission(_ record: ReservedRecord, _ participant: ParticipantId) -> ReservationAdmission {
+    func admission(_ record: ReservedRecord, _ participant: ParticipantId) -> ReservationAdmissionProof {
         guard let admission = record.admissions.first(where: { $0.participant == participant }) else { fatalError("含まれるはず") }
         return admission
     }
@@ -196,11 +196,11 @@ struct ReservationAcceptanceTests {
         _ = w.reservation.selectWorkshop(open.id)
         _ = w.reservation.toggleParticipant(alice)
         guard case .confirmed(let draft) = w.reservation.confirmWithoutQualification() else { Issue.record("確認済みのはず"); return }
-        guard case .accepted(let creation) = w.reservation.submit(draft), case .unknown(let ticket)? = await creation.result() else {
+        guard case .accepted(let creation) = w.reservation.submit(draft), case .unknown(let capability)? = await creation.result() else {
             Issue.record("結果不明のはず")
             return
         }
-        guard case .accepted(let lookup) = w.reservation.checkStatus(ticket), case .reserved? = await lookup.result() else {
+        guard case .accepted(let lookup) = w.reservation.checkStatus(capability), case .reserved? = await lookup.result() else {
             Issue.record("照会で成立を確認するはず")
             return
         }
@@ -264,8 +264,8 @@ struct CheckInAcceptanceTests {
         _ = w.checkIn.checkIn(w.admission(record, alice))
         await w.settledCheckIn(record, alice, where: isUnknown)
         #expect(w.status(record, bob) == nil)
-        guard case .unknown(let ticket)? = w.status(record, alice) else { Issue.record("結果不明のはず"); return }
-        _ = w.checkIn.checkStatus(ticket)
+        guard case .unknown(let capability)? = w.status(record, alice) else { Issue.record("結果不明のはず"); return }
+        _ = w.checkIn.checkStatus(capability)
         await w.settledCheckIn(record, alice, where: isCheckedIn)
         #expect(w.observed.checkInCreateRequests == 1)
         #expect(w.observed.checkInLookUpRequests == 1)

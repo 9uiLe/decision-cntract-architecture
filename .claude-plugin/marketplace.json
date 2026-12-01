@@ -11,8 +11,8 @@
     {
       "name": "dca",
       "source": "./plugins/dca",
-      "description": "既存プロジェクトの一つの業務フローを、判断契約(DCA)の観点で調査・合意・段階移行するための Skill 群",
-      "version": "0.1.1",
+      "description": "業務フローを判断契約(DCA)の観点で調査・合意・段階移行し、仕様の変更と新しい業務フローの設計を案内する Skill 群",
+      "version": "0.2.0",
       "category": "development",
       "tags": [
         "dca",

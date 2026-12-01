@@ -6,9 +6,9 @@
     "adapter-simulator/src/commonTest",
     "verification/conformance/src/test/kotlin/example/reservation/conformance/ModuleBoundaryTest.kt",
     "verification/compile-contracts/src/test/fixtures/accept/LegitimateUsage.kt",
-    "verification/compile-contracts/src/test/fixtures/reject/ForgeCheckInTicket.kt",
+    "verification/compile-contracts/src/test/fixtures/reject/ForgeCheckInCapability.kt",
     "verification/conformance/src/main/kotlin/example/reservation/conformance/violations/CompositionViolations.kt",
-    "verification/compile-contracts/src/test/fixtures/reject/CheckInWithCurrentAdmission.kt",
+    "verification/compile-contracts/src/test/fixtures/reject/CheckInWithCurrentAdmissionProof.kt",
     "verification/compile-contracts/src/test/fixtures/reject/RawIdentifiersToCheckIn.kt",
     "verification/compile-contracts/src/test/fixtures/reject/CheckInWithoutQualification.kt",
     "verification/compile-contracts/src/test/fixtures/reject/ForgeEvidence.java"

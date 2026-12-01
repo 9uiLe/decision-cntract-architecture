@@ -112,16 +112,16 @@ class EligibilityCoreTest {
     }
 
     @Test
-    fun `発行した証明書は確認した時点を記録し、再確認で再発行すると新しい時点になる`() = runTest {
+    fun `発行した Proof は確認した時点を記録し、再確認で再発行すると新しい時点になる`() = runTest {
         val f = Fixture(this, now = 100)
         f.service.observations[alice] = QualificationObservation.Held(EpochMillis(10_000))
         f.core.request(alice, kind)
         runCurrent()
-        val first = assertIs<EligibilityOutcome.Eligible>(f.outcome(alice)).certificate
+        val first = assertIs<EligibilityOutcome.Eligible>(f.outcome(alice)).proof
         assertEquals(EpochMillis(100), first.checkedAt)
         f.now = 500
         val verified = assertIs<Reverification.Verified>(f.core.verify(listOf(first)))
-        assertEquals(EpochMillis(500), verified.certificates.single().checkedAt)
+        assertEquals(EpochMillis(500), verified.proofs.single().checkedAt)
     }
 
     @Test
@@ -132,12 +132,12 @@ class EligibilityCoreTest {
         f.core.request(alice, kind)
         f.core.request(bob, kind)
         runCurrent()
-        val certificates = listOf(alice, bob).map { assertIs<EligibilityOutcome.Eligible>(f.outcome(it)).certificate }
+        val proofs = listOf(alice, bob).map { assertIs<EligibilityOutcome.Eligible>(f.outcome(it)).proof }
         f.service.onFetch = { participant, _ ->
             if (participant == bob) f.now = 1_000
             null
         }
-        assertEquals(ReverificationFailure.Expired, assertIs<Reverification.Failed>(f.core.verify(certificates)).reason)
+        assertEquals(ReverificationFailure.Expired, assertIs<Reverification.Failed>(f.core.verify(proofs)).reason)
     }
 
     @Test
@@ -146,40 +146,40 @@ class EligibilityCoreTest {
         f.service.observations[alice] = QualificationObservation.Held(EpochMillis(1_000))
         f.core.request(alice, kind)
         runCurrent()
-        val certificate = assertIs<EligibilityOutcome.Eligible>(f.outcome(alice)).certificate
+        val proof = assertIs<EligibilityOutcome.Eligible>(f.outcome(alice)).proof
         f.service.observations[alice] = QualificationObservation.NotHeld
-        assertEquals(ReverificationFailure.NotHeld, assertIs<Reverification.Failed>(f.core.verify(listOf(certificate))).reason)
+        assertEquals(ReverificationFailure.NotHeld, assertIs<Reverification.Failed>(f.core.verify(listOf(proof))).reason)
         f.service.observations[alice] = QualificationObservation.Unavailable
-        assertEquals(ReverificationFailure.Unconfirmed, assertIs<Reverification.Failed>(f.core.verify(listOf(certificate))).reason)
-        assertEquals(ReverificationFailure.TargetMismatch, assertIs<Reverification.Failed>(f.core.verify(listOf(certificate, certificate))).reason)
+        assertEquals(ReverificationFailure.Unconfirmed, assertIs<Reverification.Failed>(f.core.verify(listOf(proof))).reason)
+        assertEquals(ReverificationFailure.TargetMismatch, assertIs<Reverification.Failed>(f.core.verify(listOf(proof, proof))).reason)
     }
 
     @Test
-    fun `再確認が返す証明書は全員が同じ判定時刻で、公開する読み取り口と証明書の一覧は書き換えられない`() = runTest {
+    fun `再確認が返す Proof は全員が同じ判定時刻で、公開する読み取り口と Proof の一覧は書き換えられない`() = runTest {
         val f = Fixture(this)
         f.service.observations[alice] = QualificationObservation.Held(EpochMillis(5_000))
         f.service.observations[bob] = QualificationObservation.Held(EpochMillis(5_000))
         f.core.request(alice, kind)
         f.core.request(bob, kind)
         runCurrent()
-        val issued = listOf(alice, bob).map { assertIs<EligibilityOutcome.Eligible>(f.outcome(it)).certificate }
+        val issued = listOf(alice, bob).map { assertIs<EligibilityOutcome.Eligible>(f.outcome(it)).proof }
         f.now = 2_000
         val verified = assertIs<Reverification.Verified>(f.core.verify(issued))
-        assertEquals(setOf(EpochMillis(2_000)), verified.certificates.map { it.checkedAt }.toSet())
+        assertEquals(setOf(EpochMillis(2_000)), verified.proofs.map { it.checkedAt }.toSet())
         @Suppress("UNCHECKED_CAST")
-        val attempt = runCatching { (verified.certificates as MutableList<EligibilityCertificate>).clear() }
+        val attempt = runCatching { (verified.proofs as MutableList<EligibilityProof>).clear() }
         assertTrue(attempt.isFailure)
-        assertEquals(2, verified.certificates.size)
+        assertEquals(2, verified.proofs.size)
         assertNull(f.core.snapshot as? MutableStateFlow<*>)
     }
 
     @Test
-    fun `同じ対象の再確認が逆順に完了しても各照会で証明し、先に更新された公開状態を保つ`() = runTest {
+    fun `同じ対象の再確認が逆順に完了しても各照会から Proof を発行し、先に更新された公開状態を保つ`() = runTest {
         val f = Fixture(this)
         f.service.observations[alice] = QualificationObservation.Held(EpochMillis(9_000))
         assertEquals(EligibilityRequestAcceptance.Accepted, f.core.request(alice, kind))
         runCurrent()
-        val issued = assertIs<EligibilityOutcome.Eligible>(f.outcome(alice)).certificate
+        val issued = assertIs<EligibilityOutcome.Eligible>(f.outcome(alice)).proof
 
         val firstStarted = CompletableDeferred<Unit>()
         val firstResponse = CompletableDeferred<QualificationObservation>()
@@ -198,15 +198,15 @@ class EligibilityCoreTest {
         val second = f.core.verify(listOf(issued))
         f.now = 3_000
         firstResponse.complete(QualificationObservation.Held(EpochMillis(6_000)))
-        val earlier = assertIs<Reverification.Verified>(first.await()).certificates.single()
-        val later = assertIs<Reverification.Verified>(second).certificates.single()
+        val earlier = assertIs<Reverification.Verified>(first.await()).proofs.single()
+        val later = assertIs<Reverification.Verified>(second).proofs.single()
         assertEquals(EpochMillis(3_000), earlier.checkedAt)
         assertEquals(EpochMillis(6_000), earlier.expiresAt)
         assertEquals(EpochMillis(2_000), later.checkedAt)
         assertEquals(EpochMillis(4_000), later.expiresAt)
-        assertEquals(EpochMillis(2_000), assertIs<EligibilityOutcome.Eligible>(f.outcome(alice)).certificate.checkedAt)
+        assertEquals(EpochMillis(2_000), assertIs<EligibilityOutcome.Eligible>(f.outcome(alice)).proof.checkedAt)
         val published = assertIs<EligibilityStatus.Settled>(f.core.snapshot.value.statuses[EligibilityKey(alice, kind)])
-        assertEquals(EpochMillis(2_000), assertIs<EligibilityOutcome.Eligible>(published.outcome).certificate.checkedAt)
+        assertEquals(EpochMillis(2_000), assertIs<EligibilityOutcome.Eligible>(published.outcome).proof.checkedAt)
         f.now = 4_000
         assertEquals(EligibilityOutcome.Expired, f.outcome(alice))
     }

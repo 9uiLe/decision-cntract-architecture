@@ -7,14 +7,14 @@ public struct SessionDetailsView: View {
     let onToggle: (ParticipantId) -> Void
     let onRequestEligibility: () -> Void
     let onConfirm: () -> Void
-    let onSubmit: (ConfirmedDraft) -> Void
+    let onSubmit: (ConfirmedDraftProof) -> Void
 
     public init(
         state: DetailsState,
         onToggle: @escaping (ParticipantId) -> Void,
         onRequestEligibility: @escaping () -> Void,
         onConfirm: @escaping () -> Void,
-        onSubmit: @escaping (ConfirmedDraft) -> Void
+        onSubmit: @escaping (ConfirmedDraftProof) -> Void
     ) {
         self.state = state
         self.onToggle = onToggle

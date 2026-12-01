@@ -6,19 +6,19 @@ public import SwiftUI
 public struct ReservationStatusView: View {
     let state: StatusState
     let endpoint: ReservationViewModel
-    let onCancel: (CancelTicket) -> Void
-    let onCheckIn: (ReservationAdmission) -> Void
-    let onLookUpCheckIn: (CheckInStatusTicket) -> Void
-    let onRetryCheckIn: (CheckInRetryTicket) -> Void
+    let onCancel: (CancelReservationCapability) -> Void
+    let onCheckIn: (ReservationAdmissionProof) -> Void
+    let onLookUpCheckIn: (LookUpCheckInCapability) -> Void
+    let onRetryCheckIn: (RetryCheckInCapability) -> Void
     let onChooseAgain: () -> Void
 
     public init(
         state: StatusState,
         endpoint: ReservationViewModel,
-        onCancel: @escaping (CancelTicket) -> Void,
-        onCheckIn: @escaping (ReservationAdmission) -> Void,
-        onLookUpCheckIn: @escaping (CheckInStatusTicket) -> Void,
-        onRetryCheckIn: @escaping (CheckInRetryTicket) -> Void,
+        onCancel: @escaping (CancelReservationCapability) -> Void,
+        onCheckIn: @escaping (ReservationAdmissionProof) -> Void,
+        onLookUpCheckIn: @escaping (LookUpCheckInCapability) -> Void,
+        onRetryCheckIn: @escaping (RetryCheckInCapability) -> Void,
         onChooseAgain: @escaping () -> Void
     ) {
         self.state = state
@@ -153,8 +153,8 @@ public struct ReservationStatusView: View {
                 Button("\(row.name)を受付する") { onCheckIn(row.admission) }
                     .buttonStyle(.bordered).accessibilityIdentifier("checkin-button-\(tag)")
             }
-        case .unknown(let ticket):
-            Button("\(row.name)の受付状況を照会する") { onLookUpCheckIn(ticket) }
+        case .unknown(let capability):
+            Button("\(row.name)の受付状況を照会する") { onLookUpCheckIn(capability) }
                 .buttonStyle(.bordered).accessibilityIdentifier("checkin-lookup-button-\(tag)")
         case .notCreated(let retry):
             windowed(tag, row.window) {

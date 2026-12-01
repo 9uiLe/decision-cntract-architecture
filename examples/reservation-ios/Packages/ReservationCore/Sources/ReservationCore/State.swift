@@ -14,7 +14,7 @@ public struct Booking: Sendable {
 
 public enum Confirmation: Sendable {
     case unconfirmed
-    case confirmed(ConfirmedDraft)
+    case confirmed(ConfirmedDraftProof)
 }
 
 public struct Draft: Sendable {
@@ -37,8 +37,8 @@ public indirect enum ActiveRequest: Sendable {
     case creating(Booking)
     case checkingStatus(Booking)
     case cancelling(reservation: ReservationId, booking: Booking, resting: ActiveRequest?)
-    case unknown(StatusCheckTicket)
-    case notCreated(RetryTicket, lastDenial: CreateDenial?)
+    case unknown(LookUpReservationCapability)
+    case notCreated(RetryReservationCapability, lastDenial: CreateDenial?)
     case soldOut(Booking)
     case registrationClosed(Booking)
     case eligibilityLost(Booking, ReverificationFailure)
@@ -49,10 +49,10 @@ public indirect enum ActiveRequest: Sendable {
             return booking
         case .cancelling(_, let booking, _), .eligibilityLost(let booking, _):
             return booking
-        case .unknown(let ticket):
-            return ticket.draft.booking
-        case .notCreated(let ticket, _):
-            return ticket.draft.booking
+        case .unknown(let capability):
+            return capability.draft.booking
+        case .notCreated(let capability, _):
+            return capability.draft.booking
         }
     }
 }
@@ -60,9 +60,9 @@ public indirect enum ActiveRequest: Sendable {
 public struct ReservedRecord: Sendable {
     public let reservation: ReservationId
     public let booking: Booking
-    public let cancel: CancelTicket
+    public let cancel: CancelReservationCapability
     public let lastCancelFailure: CancelFailure?
-    public let admissions: [ReservationAdmission]
+    public let admissions: [ReservationAdmissionProof]
 }
 
 public enum ReservationRecord: Sendable {
@@ -107,7 +107,7 @@ public enum Acceptance: Equatable, Sendable {
 }
 
 public enum ConfirmOutcome: Sendable {
-    case confirmed(ConfirmedDraft)
+    case confirmed(ConfirmedDraftProof)
     case noWorkshop
     case emptyParticipants
     case qualificationRequired

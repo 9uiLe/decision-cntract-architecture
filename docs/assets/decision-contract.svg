@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="422" viewBox="0 0 800 422" role="img" aria-labelledby="title description">
   <title id="title">予約送信の前提と結果ごとの操作</title>
-  <desc id="description">確認済みの予約内容を受け取った Core は、現在の確認内容と開始時刻を照合して送信する。送信結果のうち、結果不明と未成立が確定した場合を示す。結果不明なら照会券で元の要求を照会でき、未成立が確定したら再試行券で開催開始前に新しい要求を送れる。</desc>
+  <desc id="description">確認済みの予約内容を受け取った Core は、現在の確認内容と開始時刻を照合して送信する。送信結果のうち、結果不明と未成立が確定した場合を示す。結果不明なら照会の Capability で元の要求を照会でき、未成立が確定したら再試行の Capability で開催開始前に新しい要求を送れる。</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
       <path d="M0 0L8 4L0 8Z" fill="#47647b"/>
@@ -19,7 +19,7 @@
 
   <rect x="40" y="80" width="306" height="75" rx="12" fill="#eff6ff" stroke="#93b5f2"/>
   <text x="58" y="110" class="heading">確認済みの予約内容</text>
-  <text x="58" y="137" class="code">ConfirmedDraft</text>
+  <text x="58" y="137" class="code">ConfirmedDraftProof</text>
 
   <rect x="400" y="80" width="360" height="75" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
   <text x="418" y="110" class="heading">Core に送信を依頼</text>
@@ -37,13 +37,13 @@
 
   <rect x="40" y="271" width="346" height="101" rx="12" fill="#eff6ff" stroke="#93b5f2"/>
   <text x="58" y="302" class="heading">結果不明</text>
-  <text x="58" y="331" class="body">照会券で元の要求 ID を照会</text>
+  <text x="58" y="331" class="body">照会の Capability で元の要求 ID を照会</text>
   <text x="58" y="356" class="small">開催開始後も照会できる</text>
 
   <rect x="414" y="271" width="346" height="101" rx="12" fill="#ecfdf5" stroke="#88cbbd"/>
   <text x="432" y="302" class="heading">未成立が確定</text>
-  <text x="432" y="331" class="body">再試行券で新しい要求を送信</text>
+  <text x="432" y="331" class="body">再試行の Capability で新しい要求を送信</text>
   <text x="432" y="356" class="small">開催開始前に限り再試行できる</text>
 
-  <text x="40" y="402" class="small">照会や再試行の前に、Core が操作券を現在の結果と照合します。</text>
+  <text x="40" y="402" class="small">照会や再試行の前に、Core が Capability を現在の結果と照合します。</text>
 </svg>

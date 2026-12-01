@@ -40,8 +40,8 @@
   <text x="61" y="274" class="body" text-anchor="start">結果不明から再試行する</text>
   <text x="444" y="246" class="body blue" text-anchor="start">コンパイル負例  ·  reject/</text>
   <text x="444" y="274" class="code" text-anchor="start">ARGUMENT_TYPE_MISMATCH</text>
-  <text x="61" y="346" class="body" text-anchor="start">モジュール外で確認済みの</text>
-  <text x="61" y="374" class="body" text-anchor="start">下書きや再試行券を直接作る</text>
+  <text x="61" y="346" class="body" text-anchor="start">モジュール外で下書きの Proof や</text>
+  <text x="61" y="374" class="body" text-anchor="start">再試行の Capability を直接作る</text>
   <text x="444" y="346" class="body blue" text-anchor="start">コンパイル負例  ·  reject/</text>
   <text x="444" y="374" class="code" text-anchor="start">INVISIBLE_REFERENCE</text>
   <text x="61" y="446" class="body" text-anchor="start">締切の比較や照会先の</text>
