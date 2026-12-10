@@ -884,5 +884,142 @@
         ]
       }
     ]
+  },
+  {
+    "name": "順に実行：待っている間に実行スコープが終わると、受理していないので ScopeEnded で完了する",
+    "policies": {
+      "A>A": "Enqueue"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "repeat": 20,
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "expect_port_calls": 1
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "expect": "queued"
+      },
+      {
+        "end_scope": true
+      },
+      {
+        "await": "a1",
+        "expect": "interrupted"
+      },
+      {
+        "await": "a2",
+        "expect": "refused:scope_ended"
+      },
+      {
+        "expect_port_calls": 1
+      }
+    ]
+  },
+  {
+    "name": "順に実行：再判定で受理された後に実行スコープが終わると、受理した操作の中断で完了する",
+    "policies": {
+      "A>A": "Enqueue"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "repeat": 20,
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "hold": true,
+        "expect": "queued"
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "expect_port_calls": 2
+      },
+      {
+        "end_scope": true
+      },
+      {
+        "await": "a2",
+        "expect": "interrupted"
+      },
+      {
+        "expect_log": [
+          "a1",
+          "a2:released"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "順に実行：再判定で受理された操作が最後まで実行する設定なら、スコープが終わっても完了を受け取る",
+    "policies": {
+      "A>A": "Enqueue"
+    },
+    "interruption": {
+      "A": "RunToCompletion"
+    },
+    "repeat": 20,
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "hold": true,
+        "expect": "queued"
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "expect_port_calls": 2
+      },
+      {
+        "end_scope": true
+      },
+      {
+        "release": "a2"
+      },
+      {
+        "await": "a2",
+        "expect": "done"
+      },
+      {
+        "expect_log": [
+          "a1",
+          "a2"
+        ]
+      }
+    ]
   }
 ]

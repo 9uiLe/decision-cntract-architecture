@@ -2,6 +2,7 @@ package dca.foundation
 
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -199,20 +200,26 @@ class Coordinator<S, K : Any, E>(
     }
 
     // 順に実行する操作は、先の操作が終わってから前提を照合し直す。待つ間に前提が古くなるため。
+    // 待機のジョブはスコープに属するので、照合し直す前に終わったら ScopeEnded で完了させる。
+    // 照合し直した後の待機は取り消せないようにする。取り消せると、受理した操作が完了しても結果が呼び出し元に届かない。
     private fun <R> enqueue(held: Entry<K>, decide: (S) -> Decision<S, K, R, E>): Admission<R, E> {
         val waitFor = held.job ?: return Admission.Refused(Refusal.Busy)
         val completion = CompletableDeferred<Completion<R, E>>()
         scope.launch {
             waitFor.join()
-            completion.complete(
-                when (val retried = transact(decide)) {
-                    is Admission.Refused -> Completion.Refused(retried.reason)
-                    is Admission.Rejected -> Completion.Rejected(retried.reason)
-                    is Admission.Accepted -> retried.completion.await()
-                    is Admission.Joined -> retried.completion.await()
-                    is Admission.Queued -> retried.completion.await()
-                },
-            )
+            withContext(NonCancellable) {
+                completion.complete(
+                    when (val retried = transact(decide)) {
+                        is Admission.Refused -> Completion.Refused(retried.reason)
+                        is Admission.Rejected -> Completion.Rejected(retried.reason)
+                        is Admission.Accepted -> retried.completion.await()
+                        is Admission.Joined -> retried.completion.await()
+                        is Admission.Queued -> retried.completion.await()
+                    },
+                )
+            }
+        }.invokeOnCompletion { cause ->
+            if (cause is CancellationException) completion.complete(Completion.Refused(Refusal.ScopeEnded))
         }
         return Admission.Queued(completion)
     }
