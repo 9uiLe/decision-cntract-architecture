@@ -614,5 +614,412 @@
         "expect": "accepted"
       }
     ]
+  },
+  {
+    "name": "Capability を消費する操作が競合で拒否されても、Capability は残り、競合の解消後に同じ Capability で受理される",
+    "policies": {
+      "H>A": "Both",
+      "H>B": "Both",
+      "A>B": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release",
+      "B": "Release",
+      "H": "Release"
+    },
+    "steps": [
+      {
+        "keep": "h1",
+        "kind": "H",
+        "expect": "accepted"
+      },
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "b1",
+        "kind": "B",
+        "consumes": "h1",
+        "expect": "busy"
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "start": "b2",
+        "kind": "B",
+        "consumes": "h1",
+        "expect": "accepted"
+      },
+      {
+        "await": "b2",
+        "expect": "done"
+      },
+      {
+        "start": "b3",
+        "kind": "B",
+        "consumes": "h1",
+        "expect": "stale"
+      }
+    ]
+  },
+  {
+    "name": "Capability を消費して保持する操作が競合で拒否されても、Capability は残り、競合の解消後に同じ Capability で受理される",
+    "policies": {
+      "H>A": "Both",
+      "H>G": "Both",
+      "A>G": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release",
+      "H": "Release",
+      "G": "Release"
+    },
+    "steps": [
+      {
+        "keep": "h1",
+        "kind": "H",
+        "expect": "accepted"
+      },
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "keep": "g1",
+        "kind": "G",
+        "consumes": "h1",
+        "expect": "busy"
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "keep": "g2",
+        "kind": "G",
+        "consumes": "h1",
+        "expect": "accepted"
+      },
+      {
+        "keep": "g3",
+        "kind": "G",
+        "consumes": "h1",
+        "expect": "stale"
+      }
+    ]
+  },
+  {
+    "name": "合流：合流した操作は Capability を消費しない",
+    "policies": {
+      "H>B": "Both",
+      "B>B": "Join"
+    },
+    "interruption": {
+      "B": "Release",
+      "H": "Release"
+    },
+    "steps": [
+      {
+        "keep": "h1",
+        "kind": "H",
+        "expect": "accepted"
+      },
+      {
+        "start": "b1",
+        "kind": "B",
+        "key": "k",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "b2",
+        "kind": "B",
+        "key": "k",
+        "consumes": "h1",
+        "expect": "joined"
+      },
+      {
+        "release": "b1"
+      },
+      {
+        "await": "b2",
+        "expect": "done:b1"
+      },
+      {
+        "start": "b3",
+        "kind": "B",
+        "key": "other",
+        "consumes": "h1",
+        "expect": "accepted"
+      },
+      {
+        "await": "b3",
+        "expect": "done"
+      },
+      {
+        "start": "b4",
+        "kind": "B",
+        "key": "other",
+        "consumes": "h1",
+        "expect": "stale"
+      }
+    ]
+  },
+  {
+    "name": "順に実行：順番待ちの操作は、再判定で受理されたときに Capability を消費する",
+    "policies": {
+      "H>A": "Both",
+      "H>B": "Both",
+      "A>B": "Enqueue"
+    },
+    "interruption": {
+      "A": "Release",
+      "B": "Release",
+      "H": "Release"
+    },
+    "steps": [
+      {
+        "keep": "h1",
+        "kind": "H",
+        "expect": "accepted"
+      },
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "b1",
+        "kind": "B",
+        "consumes": "h1",
+        "expect": "queued"
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "await": "b1",
+        "expect": "done"
+      },
+      {
+        "expect_log": [
+          "a1",
+          "b1"
+        ]
+      },
+      {
+        "start": "b2",
+        "kind": "B",
+        "consumes": "h1",
+        "expect": "stale"
+      }
+    ]
+  },
+  {
+    "name": "新しい操作を優先：競合で拒否された操作は、置き換える予定だった操作を中断しない",
+    "policies": {
+      "A>B": "Both",
+      "A>C": "PreferNew",
+      "B>C": "RejectNew"
+    },
+    "interruption": {
+      "A": "Release",
+      "B": "Release",
+      "C": "Release"
+    },
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "b1",
+        "kind": "B",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "c1",
+        "kind": "C",
+        "expect": "busy"
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "release": "b1"
+      },
+      {
+        "await": "b1",
+        "expect": "done"
+      },
+      {
+        "expect_log": [
+          "a1",
+          "b1"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "順に実行：待っている間に実行スコープが終わると、受理していないので ScopeEnded で完了する",
+    "policies": {
+      "A>A": "Enqueue"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "repeat": 20,
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "expect_port_calls": 1
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "expect": "queued"
+      },
+      {
+        "end_scope": true
+      },
+      {
+        "await": "a1",
+        "expect": "interrupted"
+      },
+      {
+        "await": "a2",
+        "expect": "refused:scope_ended"
+      },
+      {
+        "expect_port_calls": 1
+      }
+    ]
+  },
+  {
+    "name": "順に実行：再判定で受理された後に実行スコープが終わると、受理した操作の中断で完了する",
+    "policies": {
+      "A>A": "Enqueue"
+    },
+    "interruption": {
+      "A": "Release"
+    },
+    "repeat": 20,
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "hold": true,
+        "expect": "queued"
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "expect_port_calls": 2
+      },
+      {
+        "end_scope": true
+      },
+      {
+        "await": "a2",
+        "expect": "interrupted"
+      },
+      {
+        "expect_log": [
+          "a1",
+          "a2:released"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "順に実行：再判定で受理された操作が最後まで実行する設定なら、スコープが終わっても完了を受け取る",
+    "policies": {
+      "A>A": "Enqueue"
+    },
+    "interruption": {
+      "A": "RunToCompletion"
+    },
+    "repeat": 20,
+    "steps": [
+      {
+        "start": "a1",
+        "kind": "A",
+        "hold": true,
+        "expect": "accepted"
+      },
+      {
+        "start": "a2",
+        "kind": "A",
+        "hold": true,
+        "expect": "queued"
+      },
+      {
+        "release": "a1"
+      },
+      {
+        "await": "a1",
+        "expect": "done"
+      },
+      {
+        "expect_port_calls": 2
+      },
+      {
+        "end_scope": true
+      },
+      {
+        "release": "a2"
+      },
+      {
+        "await": "a2",
+        "expect": "done"
+      },
+      {
+        "expect_log": [
+          "a1",
+          "a2"
+        ]
+      }
+    ]
   }
 ]
