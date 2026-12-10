@@ -92,19 +92,24 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable, E: Sendable>
             let decision = decide(inner.state)
             let kind: K
             var key: (any Hashable & Sendable)?
+            let consumes: Hold?
             switch decision {
             case let .reject(reason, change):
                 inner.state = change(inner.state)
                 return .finished(.rejected(reason))
-            case let .start(startKind, startKey, _, _, consumes, _):
+            case let .start(startKind, startKey, _, _, startConsumes, _):
                 kind = startKind
                 key = startKey
-                guard consume(consumes, from: &inner) else { return .finished(.refused(.stale)) }
-            case let .keep(keepKind, _, _, consumes):
+                consumes = startConsumes
+            case let .keep(keepKind, _, _, keepConsumes):
                 kind = keepKind
-                guard consume(consumes, from: &inner) else { return .finished(.refused(.stale)) }
+                consumes = keepConsumes
             }
+            let consumed = consumes.flatMap { entry(holding: $0, in: inner) }
+            if consumes != nil, consumed == nil { return .finished(.refused(.stale)) }
+            var replaced: [Entry] = []
             for held in inner.entries {
+                if held === consumed { continue }
                 switch policyOf(held.kind, kind) {
                 case .rejectNew:
                     return .finished(.refused(.busy))
@@ -117,28 +122,25 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable, E: Sendable>
                     guard let waitFor = held.result as? any Awaitable else { return .finished(.refused(.busy)) }
                     return .finished(enqueue(after: waitFor, decide))
                 case .preferNew:
-                    superseded.append(held)
+                    replaced.append(held)
                 case .both:
                     break
                 }
-            }
-            for held in superseded {
-                inner.entries.removeAll { $0 === held }
-                if let hold = held.hold { inner.revoked.insert(ObjectIdentifier(hold)) }
-                (held.result as? any Interruptible)?.interrupt()
             }
             switch decision {
             case let .reject(reason, _):
                 return .finished(.rejected(reason))
             case let .keep(keepKind, accepted, result, _):
                 let hold = Hold()
-                inner.entries.append(Entry(kind: keepKind, key: nil, result: nil, hold: hold))
+                register(Entry(kind: keepKind, key: nil, result: nil, hold: hold), in: &inner, consuming: consumed, replacing: replaced)
+                superseded = replaced
                 inner.state = accepted(hold)
                 return .finished(.accepted(OperationResult(.done(result(hold)))))
             case let .start(startKind, startKey, accepted, _, _, _):
                 let result = OperationResult<R, E>()
                 let entry = Entry(kind: startKind, key: startKey, result: result, hold: nil)
-                inner.entries.append(entry)
+                register(entry, in: &inner, consuming: consumed, replacing: replaced)
+                superseded = replaced
                 inner.state = accepted
                 let running = Running<S>(
                     settler: { [weak self] next in self?.settle(entry, next) ?? false },
@@ -219,13 +221,21 @@ public final class Coordinator<S: Sendable, K: Hashable & Sendable, E: Sendable>
         return .queued(result)
     }
 
-    private func consume(_ hold: Hold?, from inner: inout Inner) -> Bool {
-        guard let hold else { return true }
-        guard let index = inner.entries.firstIndex(where: { $0.hold === hold }),
-              !inner.revoked.contains(ObjectIdentifier(hold))
-        else { return false }
-        inner.entries.remove(at: index)
-        return true
+    private func entry(holding hold: Hold, in inner: Inner) -> Entry? {
+        guard !inner.revoked.contains(ObjectIdentifier(hold)) else { return nil }
+        return inner.entries.first { $0.hold === hold }
+    }
+
+    // 保持の消費と置き換えは、受理が確定した時点で、新しい操作の登録と同じ同期区間で行う。
+    // 競合の判定中に確定すると、Busy や順番待ちで操作が始まらなくても、保持と置き換え対象が失われる。
+    private func register(_ entry: Entry, in inner: inout Inner, consuming consumed: Entry?, replacing replaced: [Entry]) {
+        if let consumed { inner.entries.removeAll { $0 === consumed } }
+        for held in replaced {
+            inner.entries.removeAll { $0 === held }
+            if let hold = held.hold { inner.revoked.insert(ObjectIdentifier(hold)) }
+            (held.result as? any Interruptible)?.interrupt()
+        }
+        inner.entries.append(entry)
     }
 
     private func conclude(_ entry: Entry, _ next: @Sendable (S) -> S) -> Bool {
