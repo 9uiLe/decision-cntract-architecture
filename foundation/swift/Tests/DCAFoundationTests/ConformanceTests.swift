@@ -191,7 +191,7 @@ final class Harness: @unchecked Sendable {
             let actual: String = switch completion {
             case let .done(value): expected.hasPrefix("done:") ? "done:\(value)" : "done"
             case .interrupted: "interrupted"
-            case let .refused(reason): "refused:\(reason)"
+            case let .refused(reason): "refused:\(label(reason))"
             case let .rejected(reason): "rejected:\(reason)"
             }
             try check(expected, actual, "await \(id)")
@@ -264,9 +264,15 @@ private func label<R, E>(_ admission: Admission<R, E>) -> String {
     case .accepted: "accepted"
     case .joined: "joined"
     case .queued: "queued"
-    case .refused(.busy): "busy"
-    case .refused(.scopeEnded): "scope_ended"
-    case .refused(.stale): "stale"
+    case let .refused(reason): label(reason)
+    }
+}
+
+private func label(_ refusal: Refusal) -> String {
+    switch refusal {
+    case .busy: "busy"
+    case .scopeEnded: "scope_ended"
+    case .stale: "stale"
     }
 }
 

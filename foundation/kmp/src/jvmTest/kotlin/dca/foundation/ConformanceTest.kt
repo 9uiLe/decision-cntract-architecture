@@ -132,7 +132,7 @@ class ConformanceTest {
                     val label = when (val completion = withTimeout(TIMEOUT) { completions.getValue(id).await() }) {
                         is Completion.Done -> if (expected.startsWith("done:")) "done:${completion.value}" else "done"
                         Completion.Interrupted -> "interrupted"
-                        is Completion.Refused -> "refused:${completion.reason}"
+                        is Completion.Refused -> "refused:${completion.reason.label()}"
                         is Completion.Rejected -> "rejected:${completion.reason}"
                     }
                     assertEquals(expected, label, "await $id")
@@ -208,11 +208,13 @@ class ConformanceTest {
             is Admission.Joined -> "joined"
             is Admission.Queued -> "queued"
             is Admission.Rejected -> "rejected:$reason"
-            is Admission.Refused -> when (reason) {
-                Refusal.Busy -> "busy"
-                Refusal.ScopeEnded -> "scope_ended"
-                Refusal.Stale -> "stale"
-            }
+            is Admission.Refused -> reason.label()
+        }
+
+        fun Refusal.label() = when (this) {
+            Refusal.Busy -> "busy"
+            Refusal.ScopeEnded -> "scope_ended"
+            Refusal.Stale -> "stale"
         }
 
         @Suppress("UNCHECKED_CAST")
